@@ -8,7 +8,9 @@
 #   - Backs up the current version, keeps the last 5, and can roll back.
 #   - Your settings.conf and user.lua are carried over, never overwritten.
 #
-# Usage: tvupdate.sh [menu|check|update|rollback|backups]
+# Usage: tvupdate.sh [menu|check|update [--yes]|rollback [--yes]|backups|status]
+#   --yes   don't ask (used by the settings screen, which asks with its own buttons)
+#   status  one line for the settings screen: "<current>|<latest or ->|<checked epoch>|<backups>"
 set -uo pipefail
 . "$(dirname "$(readlink -f "$0")")/lib.sh"
 
@@ -111,6 +113,7 @@ cmd_check() { # cmd_check [quiet]
     return 2
 }
 
+YES=""
 cmd_update() {
     local url tag
     url=$(repo_url) || { echo "Set your GitHub repo (owner/name) in settings first."; return 1; }
@@ -163,7 +166,9 @@ cmd_update() {
         echo
     fi
     echo "Note: updates run scripts from $url. Only update from a repo you trust."
-    confirm "Install $tag now?" n || { echo "Cancelled."; rm -rf "$STAGING"; return 0; }
+    if [ -z "$YES" ]; then
+        confirm "Install $tag now?" n || { echo "Cancelled."; rm -rf "$STAGING"; return 0; }
+    fi
 
     local bk
     bk=$(backup) || { echo "Backup failed. Nothing was changed."; return 1; }
@@ -182,6 +187,7 @@ cmd_update() {
         echo
         echo "Hyprland reported config errors after the update:"
         echo "$errs" | head -n 8
+        [ -n "$YES" ] && return 3          # the settings screen offers the roll back
         if confirm "Roll back to the previous version?" y; then
             cmd_rollback --yes
             return 0
@@ -222,6 +228,13 @@ cmd_rollback() {
     fi
 }
 
+cmd_status() {
+    local latest="-" checked=0 n=0
+    [ -r "$CACHE_DIR/latest" ] && { latest=$(tr -d '[:space:]' < "$CACHE_DIR/latest"); checked=$(stat -c %Y "$CACHE_DIR/latest" 2>/dev/null || echo 0); }
+    n=$(list_backups | grep -c .)
+    printf '%s|%s|%s|%s\n' "$(cur)" "${latest:--}" "$checked" "$n"
+}
+
 cmd_menu() {
     local k
     while true; do
@@ -250,8 +263,9 @@ cmd_menu() {
 case "${1:-menu}" in
     menu)     cmd_menu ;;
     check)    cmd_check "${2:-}" ;;
-    update)   cmd_update ;;
-    rollback) cmd_rollback ;;
+    update)   [ "${2:-}" = --yes ] && YES=1; cmd_update ;;
+    rollback) cmd_rollback "${2:-}" ;;
+    status)   cmd_status ;;
     backups)  cmd_backups ;;
     *) echo "Usage: $0 [menu|check|update|rollback|backups]"; exit 2 ;;
 esac

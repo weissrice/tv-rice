@@ -65,8 +65,8 @@ B(m .. " + mouse:272", exec(dir .. "/scripts/drag-swap start"), { non_consuming 
 B(m .. " + mouse:272", exec(dir .. "/scripts/drag-swap end"),   { release = true, non_consuming = true })
 
 -- Brightness
-B("XF86MonBrightnessDown", exec("brightnessctl -q -n 1 set 5%-"), { locked = true })
-B("XF86MonBrightnessUp",   exec("brightnessctl -q set +5%"),      { locked = true })
+B("XF86MonBrightnessDown", exec("brightnessctl -q -n 1 set 5%-; " .. dir .. "/tvfx.sh osd brightness"), { locked = true, repeating = true })
+B("XF86MonBrightnessUp",   exec("brightnessctl -q set +5%; " .. dir .. "/tvfx.sh osd brightness"),      { locked = true, repeating = true })
 
 -- Screenshots
 B("Print",                  exec(dir .. "/tvcapture.sh"))            -- capture menu (again to close)
@@ -86,22 +86,22 @@ B("XF86AudioPlay",         exec("playerctl play-pause"), { locked = true })
 B("XF86AudioNext",         exec("playerctl next"),       { locked = true })
 B("XF86AudioPrev",         exec("playerctl previous"),   { locked = true })
 B("XF86AudioMicMute",      exec("wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle"), { locked = true })
-B("XF86AudioMute",         exec("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"),   { locked = true })
-B("XF86AudioLowerVolume",  exec("wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-"),    { repeating = true, locked = true })
-B("XF86AudioRaiseVolume",  exec("wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+"), { repeating = true, locked = true })
+B("XF86AudioMute",         exec("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle; " .. dir .. "/tvfx.sh osd volume"),   { locked = true })
+B("XF86AudioLowerVolume",  exec("wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-; " .. dir .. "/tvfx.sh osd volume"),    { repeating = true, locked = true })
+B("XF86AudioRaiseVolume",  exec("wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+; " .. dir .. "/tvfx.sh osd volume"), { repeating = true, locked = true })
 
 -- Apps
 B(m .. " + F",      exec("firefox"))
 B(m .. " + E",      exec("dolphin"))
-B(m .. " + RETURN", exec("kitty"))
+B(m .. " + RETURN", exec(dir .. "/tvkitty.sh --mine"))
 
 -- Serpantinum widget keys, mapped to native equivalents
 B(m .. " + SHIFT + E", function() return hl.dsp.exit() end)                                -- log out
 B(m .. " + R", exec('hyprctl reload; setsid -f "' .. dir .. '/tvpanel-start.sh"'))        -- reload
 B(m .. " + D", exec(dir .. "/tvlauncher.sh"))                                               -- launcher (icons + categories)
 B(m .. " + C", exec("pkill wofi || { command -v cliphist >/dev/null && cliphist list | wofi --dmenu | cliphist decode | wl-copy; }")) -- clipboard
-B(m .. " + B", exec(dir .. "/tvfloat.sh tvsystem 1000 650 kitty --class tvsystem -e btop"))                                       -- system
-B(m .. " + N", exec(dir .. "/tvfloat.sh tvnet 900 600 kitty --class tvnet -e nmtui"))                                         -- network
+B(m .. " + B", exec(dir .. "/tvfloat.sh tvsystem 1000 650 " .. dir .. "/tvkitty.sh --class tvsystem -e btop"))                                       -- system
+B(m .. " + N", exec(dir .. "/tvfloat.sh tvnet 900 600 " .. dir .. "/tvkitty.sh --class tvnet -e nmtui"))                                         -- network
 B(m .. " + V", exec("pavucontrol"))                                                          -- volume
 -- Settings (SUPER+S, press again to close) and key guide (SUPER+H).
 -- They float because of the window rules in hyprland.lua.
@@ -116,20 +116,23 @@ B(m .. " + S", function()
         if running(settings_pat) then
             hl.exec_cmd("pkill -f '" .. settings_pat .. "'")
         else
-            hl.exec_cmd(dir .. "/tvfloat.sh tvsettings 780 560 kitty --class tvsettings -o font_size=10 " .. dir .. "/tvsettings.sh")
+            hl.exec_cmd(dir .. "/tvfloat.sh tvsettings 780 560 " .. dir .. "/tvkitty.sh --class tvsettings -o font_size=10 " .. dir .. "/tvsettings.sh")
         end
     end
 end)
-B(m .. " + H", exec(dir .. "/tvfloat.sh tvguide 780 560 kitty --class tvguide -o font_size=10 -e less " .. dir .. "/KEYS.txt"))
+B(m .. " + Z", exec(dir .. "/tvfloat.sh --pin tvremote 340 500 " .. dir .. "/tvkitty.sh --class tvremote -o font_size=11 " .. dir .. "/tvremote.sh"))  -- remote
+B(m .. " + grave", exec(dir .. "/tvdrop.sh"))                                               -- drop-down terminal
+B(m .. " + X", exec(dir .. "/tvfloat.sh tvtools 760 480 " .. dir .. "/tvkitty.sh --class tvtools -o font_size=10 " .. dir .. "/tvtools.sh"))  -- tools
+B(m .. " + H", exec(dir .. "/tvfloat.sh tvguide 780 560 " .. dir .. "/tvkitty.sh --class tvguide -o font_size=10 -e less " .. dir .. "/KEYS.txt"))
 
 -- Workspaces: SUPER+1..0, SUPER+SHIFT+1..0 (0 = workspace 10).
--- Switching plays the channel-change static when it's turned on in settings.
+-- Switching plays the channel-change static and shows the channel number (both in settings).
 for i = 1, 10 do
     local key = tostring(i % 10)
     B(m .. " + " .. key, function()
         return function()
-            if TV.S.static == "yes" then
-                hl.exec_cmd(dir .. "/tvfx.sh switch " .. i)   -- switches and plays the static
+            if TV.S.static == "yes" or TV.S.osd ~= "no" then
+                hl.exec_cmd(dir .. "/tvfx.sh switch " .. i)   -- switches, plays static / channel number
             else
                 hl.dispatch(hl.dsp.focus({ workspace = i }))
             end

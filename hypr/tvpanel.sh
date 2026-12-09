@@ -49,7 +49,10 @@ I_PREV="󰒮"; I_NEXT="󰒭"; I_PLAY="󰐊"; I_PAUSE="󰏤"; I_SHUF="󰒝"; I_LO
 SEP=$'\x1f'
 
 CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/hypr-tv"
-FX_STATIC=$(get static)
+FX_SWITCH=""
+{ [ "$(get static)" = yes ] || [ "$(get osd)" != no ]; } && FX_SWITCH=1
+FX_NOSIG=$(get nosignal)
+ns_state=""
 VER=$(tr -d '[:space:]' < "$DIR/VERSION" 2>/dev/null); VER=${VER:-?}
 
 # ---------------------------------------------------------------- state
@@ -59,10 +62,15 @@ act=""; occ=" "; win_title=""
 players=(); sel_player=""; P=""
 m_status=""; m_title=""; m_artist=""; m_album=""; m_len=0; m_pos=0; m_at=0; m_shuf=""; m_loop=""; m_haspos=""; m_key=""; m_seen=0
 upd=""
+upd_n=0; bt=""; bt_on=""; upd_age=0
+SHOW_NET=$(get show_net); SHOW_PWR=$(get show_pwr); SHOW_MSG=$(get show_msg); SHOW_BT=$(get show_bt); SHOW_UPD=$(get show_upd)
 net=""; net_sig=-1; pwr=""; pwrs=(); msg_new=0; dnd=""; rec_el=-1
 slow_tick=0
 hover=""
 REC="${XDG_RUNTIME_DIR:-/tmp}/hypr-tv-rec"
+TM_TIMER="${XDG_RUNTIME_DIR:-/tmp}/hypr-tv-timer"; TM_POMO="${XDG_RUNTIME_DIR:-/tmp}/hypr-tv-pomo"
+TM_SW="${XDG_RUNTIME_DIR:-/tmp}/hypr-tv-stopwatch"; TM_SLEEP="${XDG_RUNTIME_DIR:-/tmp}/hypr-tv-sleep"
+TIMERS=()
 SEEN="${XDG_RUNTIME_DIR:-/tmp}/hypr-tv-msg-seen"
 # Channel names from settings: ws_names=1=web;2=code
 declare -A WSN=()
@@ -211,6 +219,62 @@ read_rec() { # recording indicator (state file written by tvcapture.sh)
     [[ $p =~ ^[0-9]+$ ]] && [ -d "/proc/$p" ] && rec_el=$((EPOCHSECONDS - st))
 }
 
+alarm() { # alarm <title> <body>: notification + a sound if one is available
+    command -v notify-send >/dev/null 2>&1 && notify-send -a "TV tools" -u critical "$1" "$2"
+    local snd
+    for snd in /usr/share/sounds/freedesktop/stereo/complete.oga /usr/share/sounds/freedesktop/stereo/bell.oga; do
+        [ -r "$snd" ] && command -v pw-play >/dev/null 2>&1 && { pw-play "$snd" >/dev/null 2>&1 & break; }
+    done
+}
+
+read_timers() { # once a second: what to show, and fire anything that has ended
+    TIMERS=()
+    local now=$EPOCHSECONDS e l ph r st v a s
+    if [ -r "$TM_TIMER" ]; then
+        IFS='|' read -r e l < "$TM_TIMER"
+        if [[ $e =~ ^[0-9]+$ ]]; then
+            if ((now >= e)); then rm -f "$TM_TIMER"; alarm "Time's up" "${l:-Timer finished}"
+            else s=$((e - now)); printf -v v '%d:%02d' $((s / 60)) $((s % 60)); TIMERS+=("TMR|$v${l:+ $l}"); fi
+        fi
+    fi
+    if [ -r "$TM_POMO" ]; then
+        IFS='|' read -r ph e r < "$TM_POMO"
+        if [[ $e =~ ^[0-9]+$ ]]; then
+            if ((now >= e)); then
+                case "$ph" in
+                    work) if ((r >= 4)); then printf 'long|%s|%s\n' $((now + 900)) "$r" > "$TM_POMO"; alarm "Pomodoro" "Round $r done. Long break: 15 minutes."
+                          else printf 'break|%s|%s\n' $((now + 300)) "$r" > "$TM_POMO"; alarm "Pomodoro" "Round $r done. Break: 5 minutes."; fi ;;
+                    break) printf 'work|%s|%s\n' $((now + 1500)) $((r + 1)) > "$TM_POMO"; alarm "Pomodoro" "Break over. Round $((r + 1)): 25 minutes." ;;
+                    *) printf 'work|%s|1\n' $((now + 1500)) > "$TM_POMO"; alarm "Pomodoro" "Long break over. New set: 25 minutes." ;;
+                esac
+            else
+                s=$((e - now)); printf -v v '%d:%02d' $((s / 60)) $((s % 60))
+                TIMERS+=("POM|${ph^^} $v $r/4")
+            fi
+        fi
+    fi
+    if [ -r "$TM_SW" ]; then
+        IFS='|' read -r st v < "$TM_SW"
+        if [ "$st" = run ] && [[ $v =~ ^[0-9]+$ ]]; then s=$((now - v)); else s=${v:-0}; fi
+        printf -v a '%d:%02d' $((s / 60)) $((s % 60))
+        [ "$st" = run ] && TIMERS+=("SW|$a") || TIMERS+=("SW|$a stopped")
+    fi
+    if [ -r "$TM_SLEEP" ]; then
+        IFS='|' read -r e a < "$TM_SLEEP"
+        if [[ $e =~ ^[0-9]+$ ]]; then
+            if ((now >= e)); then
+                rm -f "$TM_SLEEP"
+                case "$a" in
+                    suspend) systemctl suspend >/dev/null 2>&1 & ;;
+                    *) "$DIR/tvfx.sh" lock >/dev/null 2>&1 & ;;
+                esac
+            else
+                TIMERS+=("SLP|$(( (e - now + 59) / 60 ))m $a")
+            fi
+        fi
+    fi
+}
+
 read_net() { # every few seconds
     net=""; net_sig=-1
     command -v nmcli >/dev/null 2>&1 || return
@@ -227,6 +291,39 @@ read_net() { # every few seconds
         local u sg
         while IFS=: read -r u sg; do [ "$u" = "*" ] && net_sig=$sg && break; done \
             < <(nmcli -t -f IN-USE,SIGNAL device wifi list --rescan no 2>/dev/null)
+    fi
+}
+
+read_upd() { # pending system updates (counted in the background every 30 minutes)
+    upd_n=0
+    local f="${XDG_CACHE_HOME:-$HOME/.cache}/hypr-tv/sysupdates" r a t
+    if [ -r "$f" ]; then
+        IFS='|' read -r r a t < "$f"
+        [[ $r =~ ^[0-9]+$ ]] && [[ $a =~ ^[0-9]+$ ]] && upd_n=$((r + a))
+        [[ $t =~ ^[0-9]+$ ]] || t=0
+    else
+        t=0
+    fi
+    if ((EPOCHSECONDS - t > 1800)) && ((EPOCHSECONDS - upd_age > 1800)); then
+        upd_age=$EPOCHSECONDS
+        setsid -f "$DIR/tvsysupdate.sh" count </dev/null >/dev/null 2>&1
+    fi
+}
+
+read_bt() { # bluetooth: off / on / connected device (+ battery)
+    bt=""; bt_on=""
+    command -v bluetoothctl >/dev/null 2>&1 || return
+    local show
+    show=$(timeout 2 bluetoothctl show 2>/dev/null) || return
+    [ -n "$show" ] || return
+    if ! grep -q "Powered: yes" <<<"$show"; then bt="off"; return; fi
+    bt_on=1; bt="on"
+    local mac name pct
+    read -r _ mac name < <(timeout 2 bluetoothctl devices Connected 2>/dev/null | head -1)
+    if [ -n "$mac" ]; then
+        bt=$name
+        pct=$(timeout 2 bluetoothctl info "$mac" 2>/dev/null | sed -n 's/.*Battery Percentage:.*(\([0-9]*\)).*/\1/p' | head -1)
+        [ -n "$pct" ] && bt+=" $pct%"
     fi
 }
 
@@ -486,6 +583,12 @@ render() {
         printf -v x '%d:%02d' $((rec_el / 60)) $((rec_el % 60))
         L "${RD}${BD}● REC${X} ${T}${x}${X}  ${M}■ stop${X}"; region 1 "$W" rec-stop
     fi
+    local tmi lbl val
+    for tmi in "${TIMERS[@]}"; do
+        lbl=${tmi%%|*}; val=${tmi#*|}
+        fit val "$val" $((W - 5))
+        L "${Y}${BD}${lbl}${X} ${T}${val}${X}"; region 1 "$W" tools
+    done
     L "${M}${day}${X}";        region 1 "$W" calendar
     L "${O}${BD}${hm}${X}";    region 1 "$W" calendar
     L "${T}${dmy}${X}";        region 1 "$W" calendar
@@ -557,12 +660,21 @@ render() {
         else L "  ${M}NET${X} ${nb}${T}${t}${X}"; fi
         region 1 "$W" net
     fi
+    if [ -n "$bt" ]; then
+        if [ "$bt" = off ]; then L "  ${M}BT  off${X}"
+        elif [ "$bt" = on ]; then L "  ${M}BT${X}  ${T}on${X}"
+        else fit t "$bt" $((W - 7)); L "  ${M}BT${X}  ${B}${t}${X}"; fi
+        region 1 "$W" bt
+    fi
+    if ((upd_n > 0)); then
+        L "  ${M}UPD${X} ${Y}${BD}${upd_n}${X} ${T}updates${X}"; region 1 "$W" sysupdate
+    fi
     if [ -n "$pwr" ]; then
         local pc=$T
         case "$pwr" in performance) pc=$O ;; power-saver) pc=$G ;; esac
         L "  ${M}PWR${X} ${pc}${pwr}${X}"; region 1 "$W" pwr
     fi
-    if command -v makoctl >/dev/null 2>&1; then
+    if [ "$SHOW_MSG" != no ] && command -v makoctl >/dev/null 2>&1; then
         local mtxt="${M}none${X}" mlen=4 dtxt="${M}dnd${X}"
         ((msg_new > 0)) && { mtxt="${O}${BD}${msg_new} new${X}"; mlen=$((${#msg_new} + 4)); }
         [ -n "$dnd" ] && dtxt="${RD}${BD}dnd on${X}"
@@ -676,7 +788,7 @@ dispatch() { # Lua-config Hyprland first, then the classic dispatcher syntax
 }
 pl() { [ -n "$P" ] && playerctl -p "$P" "$@" >/dev/null 2>&1; }
 open_term() { # open_term <class> <w> <h> <kitty args...>: floating, centered
-    "$DIR/tvfloat.sh" "$1" "$2" "$3" kitty --class "$1" "${@:4}" &
+    "$DIR/tvfloat.sh" "$1" "$2" "$3" "$DIR/tvkitty.sh" --class "$1" "${@:4}" &
 }
 
 act_on() { # act_on <button> <action...>
@@ -687,7 +799,7 @@ act_on() { # act_on <button> <action...>
             local t=""
             case "$b" in 0) t=$1; act=$1 ;; 64) t=e-1 ;; 65) t=e+1 ;; esac
             [ -n "$t" ] || return
-            if [ "$FX_STATIC" = yes ]; then
+            if [ -n "$FX_SWITCH" ]; then
                 "$DIR/tvfx.sh" switch "$t" &
             elif [ "$b" = 0 ]; then
                 dispatch "hl.dsp.focus({ workspace = $t })" "workspace $t"
@@ -736,15 +848,24 @@ act_on() { # act_on <button> <action...>
                 64) wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+ >/dev/null 2>&1 ;;
                 65) wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%- >/dev/null 2>&1 ;;
             esac
+            "$DIR/tvfx.sh" osd volume &
             read_vol ;;
         bri)
             case "$b" in
                 64) brightnessctl -q set +5% >/dev/null 2>&1 ;;
                 65) brightnessctl -q -n 1 set 5%- >/dev/null 2>&1 ;;
             esac
+            "$DIR/tvfx.sh" osd brightness &
             read_bri ;;
         btop)         [ "$b" = 0 ] && open_term tvsystem 1000 650 -e btop ;;
         calendar)     [ "$b" = 0 ] && open_term tvcal 300 300 -o font_size=11 "$DIR/tvcal.sh" ;;
+        tools)        [ "$b" = 0 ] && open_term tvtools 760 480 -o font_size=10 "$DIR/tvtools.sh" ;;
+        sysupdate)    [ "$b" = 0 ] && { open_term tvupdate 900 600 -o font_size=10 "$DIR/tvsysupdate.sh" run; upd_age=0; } ;;
+        bt)
+            [ "$b" = 0 ] || return
+            if command -v bluetui >/dev/null 2>&1; then open_term tvbt 900 600 -e bluetui
+            elif command -v blueman-manager >/dev/null 2>&1; then setsid -f blueman-manager </dev/null >/dev/null 2>&1
+            else open_term tvbt 900 600 -e bluetoothctl; fi ;;
         net)          [ "$b" = 0 ] && open_term tvnet 900 600 -e nmtui ;;
         msg)          [ "$b" = 0 ] && { open_term tvnotif 640 520 -o font_size=10 "$DIR/tvnotif.sh"; msg_new=0; } ;;
         dnd)          [ "$b" = 0 ] && { makoctl mode -t do-not-disturb >/dev/null 2>&1; read_msg; } ;;
@@ -818,10 +939,14 @@ while :; do
     if ((EPOCHSECONDS != last_tick)); then
         last_tick=$EPOCHSECONDS
         x=$(tput cols 2>/dev/null); [[ $x =~ ^[0-9]+$ ]] && W=$x
-        read_cpu; read_mem; read_vol; read_bat; read_bri; read_latest; read_media; read_rec
+        read_cpu; read_mem; read_vol; read_bat; read_bri; read_latest; read_media; read_rec; read_timers
         if ((EPOCHSECONDS - slow_tick >= 5)); then
             slow_tick=$EPOCHSECONDS
-            read_net; read_pwr; read_msg
+            [ "$SHOW_NET" != no ] && read_net
+            [ "$SHOW_PWR" != no ] && read_pwr
+            [ "$SHOW_MSG" != no ] && read_msg
+            [ "$SHOW_UPD" != no ] && read_upd
+            ((EPOCHSECONDS % 10 < 5)) && [ "$SHOW_BT" != no ] && read_bt
         fi
         eq_manage
         need_ws=1
@@ -832,7 +957,15 @@ while :; do
         full=1
     fi
     [ -n "$marq" ] && ((now_us - last_full >= 180000)) && full=1
-    if ((need_ws)); then need_ws=0; read_ws; full=1; fi
+    if ((need_ws)); then
+        need_ws=0; read_ws; full=1
+        # "No signal" on an empty channel (tvfx.sh draws it).
+        if [ "$FX_NOSIG" != off ] && [ -n "$act" ]; then
+            want=off
+            [[ $occ == *" $act "* ]] || want=on
+            if [ "$want" != "$ns_state" ]; then ns_state=$want; "$DIR/tvfx.sh" nosignal "$want" & fi
+        fi
+    fi
 
     if ((full)); then
         render

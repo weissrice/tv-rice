@@ -32,6 +32,18 @@ changes). Covers panel size and presets, gaps, borders, rounding, color presets,
 TV effects (channel static, TV-off lock, equalizer), channel names, updates, keybinds, and a
 Doctor page that lists missing packages. Values live in `settings.conf`.
 
+## Tools, remote and drop-down
+
+- SUPER+X: timer, pomodoro, stopwatch, sleep timer, calculator, notes, emoji picker.
+- SUPER+Z: on-screen remote (channels, volume, audio output, power).
+- SUPER+`: drop-down terminal.
+
+## On-screen display
+
+Channel number, volume/brightness bar, "no signal" on empty channels and the TV off/on
+animations are drawn by one overlay engine (`tvfx.sh`) through Hyprland's screen shader.
+If the overlays ever appear upside down on your machine, turn on "Flip overlays" in settings.
+
 ## Capture (Print)
 
 A menu with screenshots (area, window, screen), text recognition from an area (copied, no file

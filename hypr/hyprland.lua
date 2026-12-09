@@ -9,7 +9,7 @@ local dir = (os.getenv("XDG_CONFIG_HOME") or (home .. "/.config")) .. "/hypr-tv"
 local S = {
     panel_cols = "30", panel_font = "9", gaps_out = "6", border_size = "2",
     rounding = "0", accent = "f26b3a", frame = "8a5a44", repo = "", auto_check = "yes",
-    scale = "1", oled = "yes", crt = "no", mode = "auto",
+    scale = "1", oled = "yes", crt = "no", mode = "auto", static = "no", osd = "yes",
 }
 local sf = io.open(dir .. "/settings.conf", "r")
 if sf then
@@ -51,8 +51,10 @@ hl.env("NIXOS_OZONE_WL", "1")
 
 hl.on("hyprland.start", function()
     hl.exec_cmd(dir .. "/tvpanel-start.sh")
-    hl.exec_cmd("mako -c " .. dir .. "/mako.conf")
-    hl.exec_cmd(dir .. "/tvapply.sh start")        -- wallpaper, night light
+    -- Matching colors first (kitty, notifications, lock screen, menus), then notifications.
+    hl.exec_cmd(dir .. "/tvtheme.sh all; mako -c \"${XDG_RUNTIME_DIR:-/tmp}/hypr-tv-mako.conf\"")
+    hl.exec_cmd(dir .. "/tvapply.sh start")        -- wallpaper, night light, colors
+    hl.exec_cmd(dir .. "/tvfx.sh boot")             -- "TV on" animation
     hl.exec_cmd("command -v cliphist >/dev/null && wl-paste --type text --watch cliphist store")
     hl.exec_cmd("command -v cliphist >/dev/null && wl-paste --type image --watch cliphist store")
     if S.auto_check == "yes" and S.repo ~= "" then
@@ -138,7 +140,7 @@ try("misc.on_focus_under_fullscreen", hl.config, { misc = { on_focus_under_fulls
 -- Popups never join a tab group (with SUPER+T groups, new windows normally join the
 -- focused group, and floating one would float the whole group).
 try("popups stay out of groups", hl.window_rule, { name = "tv-no-group",
-    match = { class = "^(tvsettings|tvguide|tvcal|tvnotif|tvsystem|tvnet)$" }, group = "barred deny" })
+    match = { class = "^(tvsettings|tvguide|tvcal|tvnotif|tvsystem|tvnet|tvtools|tvremote|tvupdate|tvbt|tvdrop)$" }, group = "barred deny" })
 try("window rule tv-small", hl.window_rule, { name = "tv-small", match = { class = "^(tvsettings|tvguide)$" },
     float = true, center = true, size = { 780, 560 } })
 try("window rule tv-cal", hl.window_rule, { name = "tv-cal", match = { class = "^tvcal$" },
@@ -152,6 +154,8 @@ hl.curve("smooth", { type = "bezier", points = { {0.25, 0.1}, {0.25, 1} } })
 hl.animation({ leaf = "global",     enabled = true, speed = 3, bezier = "smooth" })
 hl.animation({ leaf = "windows",    enabled = true, speed = 3, bezier = "smooth", style = "popin 95%" })
 hl.animation({ leaf = "workspaces", enabled = true, speed = 3, bezier = "smooth", style = "fade" })
+-- The drop-down terminal lives on a special workspace that slides in from the top.
+try("drop-down animation", hl.animation, { leaf = "specialWorkspace", enabled = true, speed = 3, bezier = "smooth", style = "slidevert" })
 
 -- Keybinds (shipped, replaced by updates), then your own (never replaced).
 pcall(dofile, dir .. "/keybinds.lua")

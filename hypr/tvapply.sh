@@ -29,6 +29,8 @@ case "${1:-}" in
         wallpaper
         night_light ;;
     apply)
+        "$DIR/tvtheme.sh" all
+        makoctl reload
         hyprctl reload
         setsid -f "$DIR/tvpanel-start.sh"
         wallpaper

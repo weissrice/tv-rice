@@ -1,10 +1,23 @@
 #!/usr/bin/env bash
 # Open a program as a centered floating window of a given size.
-# Usage: tvfloat.sh <class> <width> <height> <command...>
+# Usage: tvfloat.sh [--pin] [--top <percent>] [--special <name>] <class> <width> <height> <command...>
+#   --pin           show it on every workspace (the remote)
+#   --top N         full width of the TV screen, N% of the height, at the top (drop-down terminal)
+#   --special NAME  put it on a special workspace and show that
 # The command must give its window that class (e.g. kitty --class <class>).
 #
 # Uses the same hyprctl dispatch calls as the SUPER+ALT+F script. Sizes are logical
 # pixels. Each run is logged to ~/.cache/hypr-tv/tvfloat.log for troubleshooting.
+PIN=""; TOP=""; SPECIAL=""
+while :; do
+    case "${1:-}" in
+        --pin) PIN=1; shift ;;
+        --top) TOP=$2; shift 2 ;;
+        --special) SPECIAL=$2; shift 2 ;;
+        *) break ;;
+    esac
+done
+. "$(dirname "$(readlink -f "$0")")/lib.sh"
 cls=$1 w=$2 h=$3
 shift 3
 log="${XDG_CACHE_HOME:-$HOME/.cache}/hypr-tv/tvfloat.log"
@@ -41,10 +54,16 @@ read -r mx my mw mh rl rt rr rb < <(hyprctl monitors -j 2>/dev/null | jq -r '
     | "\($m.x) \($m.y) \(($m.width / $m.scale) | floor) \(($m.height / $m.scale) | floor) \($m.reserved[0] // 0) \($m.reserved[1] // 0) \($m.reserved[2] // 0) \($m.reserved[3] // 0)"')
 [[ $mw =~ ^[0-9]+$ ]] || { mx=0; my=0; mw=1920; mh=1080; rl=0; rt=0; rr=0; rb=0; }
 uw=$((mw - rl - rr)); uh=$((mh - rt - rb))
-((w > uw - 20)) && w=$((uw - 20))
-((h > uh - 20)) && h=$((uh - 20))
-x=$((mx + rl + (uw - w) / 2))
-y=$((my + rt + (uh - h) / 2))
+if [ -n "$TOP" ]; then
+    gap=$(( $(get gaps_out 2>/dev/null || echo 6) + 0 ))
+    w=$((uw - 2 * gap)); h=$((mh * TOP / 100))
+    x=$((mx + rl + gap)); y=$((my + rt + gap))
+else
+    ((w > uw - 20)) && w=$((uw - 20))
+    ((h > uh - 20)) && h=$((uh - 20))
+    x=$((mx + rl + (uw - w) / 2))
+    y=$((my + rt + (uh - h) / 2))
+fi
 
 d() { local r; r=$(hyprctl dispatch "$1" 2>&1); say "dispatch $1 -> $r"; }
 is_floating() {
@@ -105,6 +124,13 @@ done
 if is_floating; then
     d "hl.dsp.window.resize({ window = \"address:$addr\", x = $w, y = $h })"
     d "hl.dsp.window.move({ window = \"address:$addr\", x = $x, y = $y })"
+    [ -n "$PIN" ] && d "hl.dsp.window.pin({ window = \"address:$addr\", action = \"set\" })"
+    if [ -n "$SPECIAL" ]; then
+        d "hl.dsp.window.move({ window = \"address:$addr\", workspace = \"special:$SPECIAL\" })"
+        sleep 0.1
+        shown=$(hyprctl monitors -j 2>/dev/null | jq -r '[.[] | select(.focused)][0].specialWorkspace.name // ""')
+        [ "$shown" = "special:$SPECIAL" ] || d "hl.dsp.workspace.toggle_special(\"$SPECIAL\")"
+    fi
     say "done: floating ${w}x$h at $x,$y"
 else
     say "FAILED: window is still tiled"

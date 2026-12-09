@@ -23,7 +23,15 @@ done
 # Anything still alive after 2 seconds gets a hard stop.
 pkill -9 -f -- "$DIR/tvpanel\.sh" 2>/dev/null
 
-exec kitten panel --edge=left \
+# Panel colors from the rice theme, on top of your kitty.conf (fonts kept).
+theme="${XDG_RUNTIME_DIR:-/tmp}/hypr-tv-kitty.conf"
+[ -r "$theme" ] || "$DIR/tvtheme.sh" kitty
+conf=()
+user="${XDG_CONFIG_HOME:-$HOME/.config}/kitty/kitty.conf"
+[ -r "$user" ] && conf+=(-c "$user")
+[ -r "$theme" ] && conf+=(-c "$theme")
+
+exec kitten panel --edge=left "${conf[@]}" \
     --columns="$cols" \
     --class=tvpanel \
     -o font_size="$font" \

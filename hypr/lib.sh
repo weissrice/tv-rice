@@ -24,6 +24,19 @@ declare -A DEF=(
     [night]=off
     [wallpaper]=""
     [ws_names]=""
+    [osd]=yes
+    [osd_size]=small
+    [osd_pos]=top-right
+    [osd_flip]=no
+    [vol_osd]=yes
+    [nosignal]=logo
+    [show_net]=yes
+    [show_pwr]=yes
+    [show_msg]=yes
+    [show_bt]=yes
+    [show_upd]=yes
+    [theme_terms]=yes
+    [sleep_action]=lock
 )
 
 # get <key>  -> value from settings.conf, or the default

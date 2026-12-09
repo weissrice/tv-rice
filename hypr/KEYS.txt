@@ -29,6 +29,10 @@ Apps
 
 TV rice
   SUPER + S                          settings and updates (press again to close)
+  SUPER + X                          tools: timer, pomodoro, stopwatch, sleep timer,
+                                     calculator, notes, emoji picker
+  SUPER + Z                          on-screen remote
+  SUPER + `                          drop-down terminal (press again to hide)
   SUPER + R                          reload config and panel
   SUPER + SHIFT + E                  log out of Hyprland
   SUPER + H                          this guide
@@ -54,10 +58,17 @@ Panel (mouse)
   Progress bar                       click: seek, scroll: skip 5 s
   Media buttons                      previous / play-pause / next, shuffle, repeat
   Date / time                        click: calendar
+  TMR / POM / SW / SLP               click: tools (running timers)
+  BT                                 click: bluetooth
+  UPD                                click: install system updates
   ● REC                              click: stop recording
   NET                                click: network settings
   PWR                                click: next power profile
   MSG / dnd                          click: notifications / do not disturb
 
 Settings (SUPER+S)
-  ↑ ↓ move   ← → change   Enter edit or open   a apply   q close (applies changes)
+  Click a category (or Enter) to open or close it
+  ↑ ↓ or scroll to move   ← → change   Enter edit or open   a apply   q close (applies changes)
+
+Remote (SUPER+Z)
+  0-9 channel   ↑ ↓ channel up/down   ← → volume   m mute   i audio output   p power (lock)

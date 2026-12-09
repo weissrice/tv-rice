@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.7.0
+On screen
+- Channel number in the corner when you switch (size and position in settings), with the
+  channel's name under it.
+- Old-TV volume and brightness bar when you use the keys or scroll on VOL / BRI.
+- Empty channels show "NO SIGNAL" (a slowly moving logo, or color bars).
+- "TV on" animation at login and after unlocking.
+- All of these share one overlay engine, so they can show at the same time.
+
+New
+- Remote (SUPER+Z): channels, volume, mute, audio output (INPUT), power, menu, tools.
+  It stays on screen when you change channels.
+- Tools (SUPER+X): timer, pomodoro, stopwatch, sleep timer, calculator, notes, emoji picker.
+  Running timers show in the panel and alert you when they end.
+- Drop-down terminal (SUPER+`).
+- Panel: BT row (connected device and battery) and UPD row (pending system updates; click to
+  update). Each panel row can be turned off in settings.
+- Matching colors: terminals, popups, the panel, notifications, the lock screen and menus all
+  follow your accent / color preset.
+
+Settings
+- Collapsible categories; updates are part of settings (check, install, roll back) with buttons
+  instead of letter keys.
+- No more lag when scrolling fast (40 scroll steps: 1 redraw instead of 40).
+
 ## 1.6.4
 - Channel-change static now does the switch itself, so it knows both channels: it covers the
   whole screen when the channel you leave or enter has a fullscreen window, otherwise only the
