@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.3
+- Now playing with Firefox: only readings that include the length are trusted for the
+  position (Firefox's other readings report ~0), so the bar no longer jumps to 0:00.
+- Settings, key guide, btop and network windows open floating and centered via a launcher
+  (tvfloat.sh) that uses the same hyprctl calls as SUPER+ALT+F, so it works even where
+  the window rule doesn't.
+
 ## 1.4.2
 - Now playing: steady progress bar with players (like Firefox) that sometimes leave out the
   length or report position 0. The last good values are kept for the same track.

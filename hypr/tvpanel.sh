@@ -224,19 +224,20 @@ read_media() {
     local len=0 pos=0 haspos=""
     [[ ${LN[$pick]} =~ ^[0-9]+$ ]] && len=${LN[$pick]}
     [[ ${PO[$pick]} =~ ^[0-9]+$ ]] && { pos=${PO[$pick]}; haspos=1; }
-    # Position 0 with no length is almost always a placeholder, not a real position.
-    ((len == 0 && pos == 0)) && haspos=""
 
+    # A reading without a length and with a near-zero position is a placeholder.
+    ((len == 0 && pos < 1000000)) && haspos=""
     if [ "$key" = "$m_key" ]; then
-        # Same track. Some players (Firefox especially) leave the length out or report
-        # position 0 in some readings; don't let a bad reading undo a good one.
-        ((len == 0 && m_len > 0)) && len=$m_len
-        if [ -n "$m_haspos" ]; then
-            local est=$m_pos
-            [ "$m_status" = Playing ] && est=$((m_pos + now_us - m_at))
-            if [ -z "$haspos" ] || { ((pos == 0)) && ((est > 2000000)); }; then
-                pos=$est; haspos=1
-            fi
+        # Same track. Firefox sends mostly partial readings: no length and a position
+        # of a few microseconds. Only a reading that includes the length is trusted for
+        # position; otherwise keep counting from the last good one.
+        local est=$m_pos
+        [ "$m_status" = Playing ] && est=$((m_pos + now_us - m_at))
+        if ((len == 0 && m_len > 0)); then
+            len=$m_len
+            if [ -n "$m_haspos" ]; then pos=$est; haspos=1; fi
+        elif [ -z "$haspos" ] && [ -n "$m_haspos" ]; then
+            pos=$est; haspos=1
         fi
     fi
 
@@ -460,7 +461,9 @@ dispatch() { # Lua-config Hyprland first, then the classic dispatcher syntax
     hyprctl dispatch "$1" >/dev/null 2>&1 || { [ -n "$2" ] && hyprctl dispatch $2 >/dev/null 2>&1; }
 }
 pl() { [ -n "$P" ] && playerctl -p "$P" "$@" >/dev/null 2>&1; }
-open_term() { setsid -f kitty --class "$1" "${@:2}" </dev/null >/dev/null 2>&1; }
+open_term() { # open_term <class> <w> <h> <kitty args...>: floating, centered
+    "$DIR/tvfloat.sh" "$1" "$2" "$3" kitty --class "$1" "${@:4}" &
+}
 
 act_on() { # act_on <button> <action...>
     local b=$1 a=$2
@@ -521,8 +524,8 @@ act_on() { # act_on <button> <action...>
                 65) brightnessctl -q -n 1 set 5%- >/dev/null 2>&1 ;;
             esac
             read_bri ;;
-        btop)         [ "$b" = 0 ] && open_term tvsystem -e btop ;;
-        open-updates) [ "$b" = 0 ] && open_term tvsettings -e "$DIR/tvupdate.sh" menu ;;
+        btop)         [ "$b" = 0 ] && open_term tvsystem 1000 650 -e btop ;;
+        open-updates) [ "$b" = 0 ] && open_term tvsettings 780 560 -o font_size=10 -e "$DIR/tvupdate.sh" menu ;;
     esac
 }
 

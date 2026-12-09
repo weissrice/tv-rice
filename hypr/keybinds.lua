@@ -100,8 +100,8 @@ B(m .. " + SHIFT + E", function() return hl.dsp.exit() end)                     
 B(m .. " + R", exec('hyprctl reload; setsid -f "' .. dir .. '/tvpanel-start.sh"'))        -- reload
 B(m .. " + D", exec(dir .. "/tvlauncher.sh"))                                               -- launcher (icons + categories)
 B(m .. " + C", exec("pkill wofi || { command -v cliphist >/dev/null && cliphist list | wofi --dmenu | cliphist decode | wl-copy; }")) -- clipboard
-B(m .. " + B", exec("kitty --class tvsystem -e btop"))                                       -- system
-B(m .. " + N", exec("kitty --class tvnet -e nmtui"))                                         -- network
+B(m .. " + B", exec(dir .. "/tvfloat.sh tvsystem 1000 650 kitty --class tvsystem -e btop"))                                       -- system
+B(m .. " + N", exec(dir .. "/tvfloat.sh tvnet 900 600 kitty --class tvnet -e nmtui"))                                         -- network
 B(m .. " + V", exec("pavucontrol"))                                                          -- volume
 -- Settings (SUPER+S, press again to close) and key guide (SUPER+H).
 -- They float because of the window rules in hyprland.lua.
@@ -115,11 +115,11 @@ B(m .. " + S", function()
         if running(settings_pat) then
             hl.exec_cmd("pkill -f '" .. settings_pat .. "'")
         else
-            hl.exec_cmd("kitty --class tvsettings -o font_size=10 " .. dir .. "/tvsettings.sh")
+            hl.exec_cmd(dir .. "/tvfloat.sh tvsettings 780 560 kitty --class tvsettings -o font_size=10 " .. dir .. "/tvsettings.sh")
         end
     end
 end)
-B(m .. " + H", exec("kitty --class tvguide -o font_size=10 -e less " .. dir .. "/KEYS.txt"))
+B(m .. " + H", exec(dir .. "/tvfloat.sh tvguide 780 560 kitty --class tvguide -o font_size=10 -e less " .. dir .. "/KEYS.txt"))
 
 -- Workspaces: SUPER+1..0, SUPER+SHIFT+1..0 (0 = workspace 10)
 for i = 1, 10 do
