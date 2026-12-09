@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.4
+- Channel-change static now does the switch itself, so it knows both channels: it covers the
+  whole screen when the channel you leave or enter has a fullscreen window, otherwise only the
+  TV screen. Fixes tiled channels getting full-screen static and the reverse.
+- With the static off, switching goes straight to Hyprland (no extra delay).
+
 ## 1.6.3
 - Channel-change static covers the whole screen when the channel has a fullscreen window
   (e.g. a video), so there's no clean strip where the panel would be.

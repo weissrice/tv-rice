@@ -684,12 +684,16 @@ act_on() { # act_on <button> <action...>
     shift 2
     case "$a" in
         ws)
-            case "$b" in
-                0)  act=$1; dispatch "hl.dsp.focus({ workspace = $1 })" "workspace $1"
-                    [ "$FX_STATIC" = yes ] && { "$DIR/tvfx.sh" static & } ;;
-                64) dispatch 'hl.dsp.focus({ workspace = "e-1" })' "workspace e-1" ;;
-                65) dispatch 'hl.dsp.focus({ workspace = "e+1" })' "workspace e+1" ;;
-            esac
+            local t=""
+            case "$b" in 0) t=$1; act=$1 ;; 64) t=e-1 ;; 65) t=e+1 ;; esac
+            [ -n "$t" ] || return
+            if [ "$FX_STATIC" = yes ]; then
+                "$DIR/tvfx.sh" switch "$t" &
+            elif [ "$b" = 0 ]; then
+                dispatch "hl.dsp.focus({ workspace = $t })" "workspace $t"
+            else
+                dispatch "hl.dsp.focus({ workspace = \"$t\" })" "workspace $t"
+            fi
             need_ws=1 ;;
         prev)   [ "$b" = 0 ] && { pl previous; media_due=$((now_us + 250000)); } ;;
         next)   [ "$b" = 0 ] && { pl next; media_due=$((now_us + 250000)); } ;;

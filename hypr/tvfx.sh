@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # TV effects, done by briefly swapping Hyprland's screen shader with `hyprctl eval`.
-#   tvfx.sh static    channel-change static (if enabled in settings)
+#   tvfx.sh switch N  switch to channel N (or e+1 / e-1) with the channel-change static
 #   tvfx.sh lock      "TV off" animation, then the lock screen (animation if enabled)
 #   tvfx.sh restore   put the normal shader back (OLED / CRT / none)
 . "$(dirname "$(readlink -f "$0")")/lib.sh"
@@ -34,16 +34,15 @@ restore() {
 
 # Static frames are generated per use: the left panel keeps its normal look and only the
 # "TV screen" to the right of it gets static. CUT is where the panel ends (0..1 of the width),
-# or 0 when the channel has a fullscreen window.
-panel_cut() {
-    # A fullscreen window (e.g. a video) covers the panel too, so then the whole screen is the TV.
-    if [ "$(hyprctl activeworkspace -j 2>/dev/null | jq -r '.hasfullscreen // false' 2>/dev/null)" = true ]; then
-        echo 0.00000
-        return
-    fi
+# or 0 (whole screen) when the channel being left or entered has a fullscreen window.
+panel_cut() { # where the panel ends, 0..1 of the screen width
     hyprctl monitors -j 2>/dev/null | jq -r '([.[] | select(.focused)][0] // .[0]) as $m
         | (($m.reserved[0] // 0) / ($m.width / $m.scale))' 2>/dev/null \
         | awk '{ v = $1 + 0; if (v < 0 || v > 0.9) v = 0; printf "%.5f", v }'
+}
+
+has_fullscreen() { # the focused channel has a fullscreen window (e.g. a video)
+    [ "$(hyprctl activeworkspace -j 2>/dev/null | jq -r '.hasfullscreen // false' 2>/dev/null)" = true ]
 }
 
 static_frame() { # static_frame <seed> <cut> <out>
@@ -76,13 +75,24 @@ lockf="${XDG_RUNTIME_DIR:-/tmp}/hypr-tv-fx.lock"
 exec 9>"$lockf"
 
 case "${1:-}" in
-    static)
-        [ "$(get static)" = yes ] || exit 0
-        flock -n 9 || exit 0
+    switch)
+        ws=${2:-}
+        [[ $ws =~ ^([0-9]+|e[+-][0-9]+)$ ]] || exit 2
+        if [[ $ws =~ ^[0-9]+$ ]]; then target=$ws; else target="\"$ws\""; fi
+        go() { hyprctl dispatch "hl.dsp.focus({ workspace = $target })" >/dev/null 2>&1; }
+        # Static off, or another effect already playing: just switch.
+        if [ "$(get static)" != yes ] || ! flock -n 9; then go; exit 0; fi
+        # Prepare both versions before switching, so the static shows up at once.
         cut=$(panel_cut); [ -n "$cut" ] || cut=0.00000
-        f1="${XDG_RUNTIME_DIR:-/tmp}/hypr-tv-static1.frag"; f2="${XDG_RUNTIME_DIR:-/tmp}/hypr-tv-static2.frag"
-        static_frame 1.37 "$cut" "$f1"
-        static_frame 7.91 "$cut" "$f2"
+        rt="${XDG_RUNTIME_DIR:-/tmp}"
+        static_frame 1.37 "$cut" "$rt/hypr-tv-static1.frag"; static_frame 7.91 "$cut" "$rt/hypr-tv-static2.frag"
+        static_frame 1.37 0.00000 "$rt/hypr-tv-static1-full.frag"; static_frame 7.91 0.00000 "$rt/hypr-tv-static2-full.frag"
+        leaving_fs=""; has_fullscreen && leaving_fs=1
+        go
+        # The switch is done when hyprctl returns, so this sees the new channel.
+        sfx=""
+        if [ -n "$leaving_fs" ] || has_fullscreen; then sfx="-full"; fi
+        f1="$rt/hypr-tv-static1$sfx.frag"; f2="$rt/hypr-tv-static2$sfx.frag"
         trap restore EXIT
         set_shader "$f1" || exit 0
         sleep 0.05
@@ -116,7 +126,7 @@ case "${1:-}" in
         restore
         ;;
     *)
-        echo "Usage: $0 static|lock|restore"
+        echo "Usage: $0 switch <channel>|lock|restore"
         exit 2
         ;;
 esac

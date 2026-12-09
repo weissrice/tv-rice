@@ -128,8 +128,11 @@ for i = 1, 10 do
     local key = tostring(i % 10)
     B(m .. " + " .. key, function()
         return function()
-            hl.dispatch(hl.dsp.focus({ workspace = i }))
-            if TV.S.static == "yes" then hl.exec_cmd(dir .. "/tvfx.sh static") end
+            if TV.S.static == "yes" then
+                hl.exec_cmd(dir .. "/tvfx.sh switch " .. i)   -- switches and plays the static
+            else
+                hl.dispatch(hl.dsp.focus({ workspace = i }))
+            end
         end
     end)
     B(m .. " + SHIFT + " .. key, function() return hl.dsp.window.move({ workspace = i }) end)
