@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.2
+- Panel workspaces update instantly (~50 ms) when you switch, using Hyprland's event socket
+  instead of a once-a-second refresh. Needs socat; without it, updates within ~0.25 s.
+
 ## 1.3.1
 - The app launcher is a centered window (60% x 70% of the screen) with an accent border, not fullscreen.
 

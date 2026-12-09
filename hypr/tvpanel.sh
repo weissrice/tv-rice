@@ -21,9 +21,28 @@ hist=()
 prev_t=0
 prev_i=0
 
+# Listen to Hyprland's event socket so workspace changes redraw instantly,
+# instead of waiting for the next once-a-second refresh.
+EV=""
+evpid=""
+sock="${XDG_RUNTIME_DIR:-/run/user/$UID}/hypr/${HYPRLAND_INSTANCE_SIGNATURE:-}/.socket2.sock"
+if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && [ -S "$sock" ] && command -v socat >/dev/null 2>&1; then
+    exec 3< <(socat -u "UNIX-CONNECT:$sock" - 2>/dev/null \
+        | grep --line-buffered -E '^(workspace|workspacev2|focusedmon|focusedmonv2|createworkspace|createworkspacev2|destroyworkspace|destroyworkspacev2|openwindow|closewindow|movewindow|movewindowv2)>>')
+    evpid=$!
+    EV=1
+fi
+
+cleanup() {
+    tput cnorm
+    if [ -n "$evpid" ]; then pkill -P "$evpid" 2>/dev/null; kill "$evpid" 2>/dev/null; fi
+    exit
+}
 tput civis
-trap 'tput cnorm; exit' INT TERM EXIT
+trap cleanup INT TERM EXIT
 clear
+last_tick=-1
+np_tick=-1
 
 cpu_pct() {
     local _ u n s i w q sq st
@@ -56,6 +75,8 @@ while true; do
     BW=$((W - 14))
     ((BW < 4)) && BW=4
 
+    if (( EPOCHSECONDS != last_tick )); then
+    last_tick=$EPOCHSECONDS
     c=$(cpu_pct)
     hist+=("$c")
     while [ "${#hist[@]}" -gt $((W - 4)) ]; do hist=("${hist[@]:1}"); done
@@ -77,6 +98,8 @@ while true; do
         [ -r "$b/capacity" ] && batp=$(<"$b/capacity") && bst=$(<"$b/status") && break
     done
 
+    fi
+
     ws_line=""
     if command -v hyprctl >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
         act=$(hyprctl activeworkspace -j 2>/dev/null | jq -r '.id')
@@ -90,6 +113,8 @@ while true; do
         done
     fi
 
+    if (( EPOCHSECONDS != np_tick )); then
+    np_tick=$EPOCHSECONDS
     np=""
     if command -v playerctl >/dev/null 2>&1; then
         np=$(playerctl metadata --format '{{title}}|{{artist}}|{{status}}' 2>/dev/null)
@@ -97,6 +122,7 @@ while true; do
 
     latest=""
     [ -r "$CACHE/latest" ] && latest=$(<"$CACHE/latest")
+    fi
 
     buf=$'\e[H'
     buf+="$(printf '%s%s%s\e[K' "$M" "$(date '+%A')" "$X")"$'\n'
@@ -147,5 +173,20 @@ while true; do
     buf+="  ${M}SUPER+H${X}      all keys"$'\e[K\n'
 
     printf '%s\e[J' "$buf"
-    sleep 1
+
+    # Wait for a Hyprland event (redraw at once) or 1 second (refresh stats).
+    if [ -n "$EV" ]; then
+        read -r -t 1 -u 3 _
+        rc=$?
+        if (( rc > 0 && rc <= 128 )); then
+            # Event stream ended (e.g. Hyprland restarted): fall back to polling.
+            EV=""
+            exec 3<&-
+        fi
+        # Several events often arrive together; take them all in one redraw.
+        while read -r -t 0.02 -u 3 _; do :; done
+    else
+        # No event socket: poll workspaces 4 times a second instead.
+        sleep 0.25
+    fi
 done
