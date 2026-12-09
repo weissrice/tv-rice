@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.6.2
+- Channel-change static only covers the TV screen; the left panel keeps its normal look.
+
+## 1.6.1
+- Fix: with tabs (SUPER+T) on, popups (settings, calendar, notifications, ...) joined the tab
+  group, and floating them floated the whole group. Popups now stay out of groups (window rule),
+  and the launcher moves a popup out of a group before floating it, never floating a group.
+- Calendar and notifications popups also get their own floating window rules.
+
 ## 1.6.0
 Capture
 - Print opens a capture menu: screenshot area / window / screen, text from an area (copied,

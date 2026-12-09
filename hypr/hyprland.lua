@@ -135,8 +135,16 @@ try("ignore maximize requests", hl.window_rule, { name = "tv-no-maximize", match
     suppress_event = "maximize" })
 try("misc.on_focus_under_fullscreen", hl.config, { misc = { on_focus_under_fullscreen = 2 } })
 
+-- Popups never join a tab group (with SUPER+T groups, new windows normally join the
+-- focused group, and floating one would float the whole group).
+try("popups stay out of groups", hl.window_rule, { name = "tv-no-group",
+    match = { class = "^(tvsettings|tvguide|tvcal|tvnotif|tvsystem|tvnet)$" }, group = "barred deny" })
 try("window rule tv-small", hl.window_rule, { name = "tv-small", match = { class = "^(tvsettings|tvguide)$" },
     float = true, center = true, size = { 780, 560 } })
+try("window rule tv-cal", hl.window_rule, { name = "tv-cal", match = { class = "^tvcal$" },
+    float = true, center = true, size = { 300, 300 } })
+try("window rule tv-notif", hl.window_rule, { name = "tv-notif", match = { class = "^tvnotif$" },
+    float = true, center = true, size = { 640, 520 } })
 try("window rule tv-tools", hl.window_rule, { name = "tv-tools", match = { class = "^(tvsystem|tvnet)$" },
     float = true, center = true, size = { 1000, 650 } })
 

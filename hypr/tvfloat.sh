@@ -57,7 +57,24 @@ is_fullscreen() {
     f=$(hyprctl clients -j 2>/dev/null | jq -r --arg a "$addr" '.[] | select(.address == $a) | (.fullscreen // 0)')
     [ -n "$f" ] && [ "$f" != 0 ] && [ "$f" != false ]
 }
-if is_floating && ! is_fullscreen_quick; then
+# With tabs (SUPER+T), a new window joins the focused group, and floating it would float
+# the whole group. Take it out of the group first.
+in_group() {
+    [ "$(hyprctl clients -j 2>/dev/null | jq -r --arg a "$addr" '.[] | select(.address == $a) | ((.grouped // []) | length)')" -gt 1 ] 2>/dev/null
+}
+if in_group; then
+    say "window joined a tab group; moving it out"
+    d "hl.dsp.window.move({ window = \"address:$addr\", out_of_group = true })"
+    sleep 0.1
+    if in_group; then
+        d "hl.dsp.focus({ window = \"address:$addr\" })"
+        d 'hl.dsp.window.move({ out_of_group = true })'
+        sleep 0.1
+    fi
+    in_group && { say "FAILED: still in a group; not floating it (that would float the whole group)"; exit 0; }
+fi
+
+if is_floating && ! in_group && ! is_fullscreen_quick; then
     say "already floating (window rule worked)"
     exit 0
 fi

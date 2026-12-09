@@ -32,6 +32,39 @@ restore() {
     set_shader "$b" || set_shader "$SH/passthrough.frag"
 }
 
+# Static frames are generated per use: the left panel keeps its normal look and only the
+# "TV screen" to the right of it gets static. CUT is where the panel ends (0..1 of the width).
+panel_cut() {
+    hyprctl monitors -j 2>/dev/null | jq -r '([.[] | select(.focused)][0] // .[0]) as $m
+        | (($m.reserved[0] // 0) / ($m.width / $m.scale))' 2>/dev/null \
+        | awk '{ v = $1 + 0; if (v < 0 || v > 0.9) v = 0; printf "%.5f", v }'
+}
+
+static_frame() { # static_frame <seed> <cut> <out>
+    local o=false c=false
+    [ "$(get oled)" != no ] && o=true
+    [ "$(get crt)" = yes ] && c=true
+    {
+        printf '%s\n' "#version 300 es" "precision highp float;" "in vec2 v_texcoord;" "uniform sampler2D tex;" "out vec4 fragColor;"
+        cat "$SH/fx-common.glsl"
+        printf 'const float CUT = %s;\nconst bool USE_OLED = %s;\nconst bool USE_CRT = %s;\n' "$2" "$o" "$c"
+        printf 'float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233)) + %s) * 43758.5453); }\n' "$1"
+        printf '%s\n' \
+            'void main() {' \
+            '    vec4 c = texture(tex, v_texcoord);' \
+            '    vec3 v = c.rgb;' \
+            '    if (USE_OLED) v = oled(v);' \
+            '    if (USE_CRT) v = crt(v, v_texcoord);' \
+            '    if (v_texcoord.x >= CUT) {' \
+            '        float n = h(floor(gl_FragCoord.xy / 2.0));' \
+            "        float band = 0.85 + 0.15 * sin(gl_FragCoord.y * 0.05 + $1 * 3.0);" \
+            '        v = mix(v * 0.30, vec3(n * band), 0.78);' \
+            '    }' \
+            '    fragColor = vec4(v, c.a);' \
+            '}'
+    } > "$3"
+}
+
 # Only one effect at a time; a second request while one is playing is dropped.
 lockf="${XDG_RUNTIME_DIR:-/tmp}/hypr-tv-fx.lock"
 exec 9>"$lockf"
@@ -40,12 +73,16 @@ case "${1:-}" in
     static)
         [ "$(get static)" = yes ] || exit 0
         flock -n 9 || exit 0
+        cut=$(panel_cut); [ -n "$cut" ] || cut=0.00000
+        f1="${XDG_RUNTIME_DIR:-/tmp}/hypr-tv-static1.frag"; f2="${XDG_RUNTIME_DIR:-/tmp}/hypr-tv-static2.frag"
+        static_frame 1.37 "$cut" "$f1"
+        static_frame 7.91 "$cut" "$f2"
         trap restore EXIT
-        set_shader "$SH/static1.frag" || exit 0
+        set_shader "$f1" || exit 0
         sleep 0.05
-        set_shader "$SH/static2.frag"
+        set_shader "$f2"
         sleep 0.05
-        set_shader "$SH/static1.frag"
+        set_shader "$f1"
         sleep 0.04
         ;;
     lock)
