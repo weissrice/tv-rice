@@ -98,7 +98,7 @@ B(m .. " + RETURN", exec("kitty"))
 -- Serpantinum widget keys, mapped to native equivalents
 B(m .. " + SHIFT + E", function() return hl.dsp.exit() end)                                -- log out
 B(m .. " + R", exec('hyprctl reload; setsid -f "' .. dir .. '/tvpanel-start.sh"'))        -- reload
-B(m .. " + D", exec("pkill wofi || wofi --show drun"))                                       -- launcher
+B(m .. " + D", exec(dir .. "/tvlauncher.sh"))                                               -- launcher (icons + categories)
 B(m .. " + C", exec("pkill wofi || { command -v cliphist >/dev/null && cliphist list | wofi --dmenu | cliphist decode | wl-copy; }")) -- clipboard
 B(m .. " + B", exec("kitty --class tvsystem -e btop"))                                       -- system
 B(m .. " + N", exec("kitty --class tvnet -e nmtui"))                                         -- network

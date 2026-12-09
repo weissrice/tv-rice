@@ -8,7 +8,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 DEST="${XDG_CONFIG_HOME:-$HOME/.config}/hypr-tv"
 
 REQUIRED=(hyprland mako hyprlock wofi kitty jq git playerctl grim slurp wl-clipboard brightnessctl ttf-jetbrains-mono-nerd)
-OPTIONAL=(swappy cliphist pavucontrol btop)
+OPTIONAL=(nwg-drawer swappy cliphist pavucontrol btop)
 
 if command -v pacman >/dev/null 2>&1; then
     echo "Installing packages (adds only; removes nothing)..."

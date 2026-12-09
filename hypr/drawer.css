@@ -1,0 +1,50 @@
+/* TV theme for the app launcher (nwg-drawer). @ACCENT@ is replaced with your accent color. */
+
+window {
+    background-color: rgba(14, 11, 9, 0.96);
+    color: #d9cdbd;
+    font-family: "JetBrains Mono", monospace;
+}
+
+entry {
+    background-color: #1a1411;
+    color: #d9cdbd;
+    border: 2px solid @ACCENT@;
+    border-radius: 0;
+    padding: 6px 10px;
+    box-shadow: none;
+}
+
+button, image {
+    background: none;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    color: #d9cdbd;
+}
+
+button:hover, button:focus {
+    background-color: rgba(242, 107, 58, 0.15);
+    outline: 1px solid @ACCENT@;
+}
+
+/* Category buttons along the top */
+#category-button {
+    margin: 0 6px;
+    padding: 4px 12px;
+    color: #7a6a5c;
+}
+
+#category-button:hover, #category-button:checked {
+    color: @ACCENT@;
+}
+
+#pinned-box {
+    padding-bottom: 6px;
+    border-bottom: 1px solid #8a5a44;
+}
+
+#math-label {
+    font-weight: bold;
+    color: @ACCENT@;
+}

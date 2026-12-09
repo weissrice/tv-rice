@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.0
+- New app launcher (SUPER+D): app icons in a grid, category buttons, search, and
+  lock/log out/sleep/reboot/power off buttons. Press SUPER+D again or Esc to close.
+  Uses nwg-drawer; falls back to wofi with icons if it isn't installed.
+
 ## 1.2.1
 - The panel's day and date are always in English, whatever the system language is.
 

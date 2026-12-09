@@ -20,7 +20,7 @@ Apps
   SUPER + Return                     terminal
   SUPER + F                          Firefox
   SUPER + E                          Dolphin
-  SUPER + D                          launcher
+  SUPER + D                          app launcher: icons, categories, search (again to close)
   SUPER + C                          clipboard history (needs cliphist)
   SUPER + B                          system monitor (btop)
   SUPER + N                          network (nmtui)
