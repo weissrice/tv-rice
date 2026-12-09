@@ -33,8 +33,14 @@ restore() {
 }
 
 # Static frames are generated per use: the left panel keeps its normal look and only the
-# "TV screen" to the right of it gets static. CUT is where the panel ends (0..1 of the width).
+# "TV screen" to the right of it gets static. CUT is where the panel ends (0..1 of the width),
+# or 0 when the channel has a fullscreen window.
 panel_cut() {
+    # A fullscreen window (e.g. a video) covers the panel too, so then the whole screen is the TV.
+    if [ "$(hyprctl activeworkspace -j 2>/dev/null | jq -r '.hasfullscreen // false' 2>/dev/null)" = true ]; then
+        echo 0.00000
+        return
+    fi
     hyprctl monitors -j 2>/dev/null | jq -r '([.[] | select(.focused)][0] // .[0]) as $m
         | (($m.reserved[0] // 0) / ($m.width / $m.scale))' 2>/dev/null \
         | awk '{ v = $1 + 0; if (v < 0 || v > 0.9) v = 0; printf "%.5f", v }'

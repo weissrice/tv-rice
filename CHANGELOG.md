@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.6.3
+- Channel-change static covers the whole screen when the channel has a fullscreen window
+  (e.g. a video), so there's no clean strip where the panel would be.
+
 ## 1.6.2
 - Channel-change static only covers the TV screen; the left panel keeps its normal look.
 
