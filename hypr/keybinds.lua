@@ -103,32 +103,23 @@ B(m .. " + C", exec("pkill wofi || { command -v cliphist >/dev/null && cliphist 
 B(m .. " + B", exec("kitty --class tvsystem -e btop"))                                       -- system
 B(m .. " + N", exec("kitty --class tvnet -e nmtui"))                                         -- network
 B(m .. " + V", exec("pavucontrol"))                                                          -- volume
--- Settings (SUPER+S) and key guide (SUPER+H) open as small floating windows.
--- If a Hyprland version rejects the float rule, the window still opens (tiled).
-local function open_floating(cmd, w, h)
-    local ok = pcall(function()
-        hl.dispatch(hl.dsp.exec_cmd(cmd, { float = true, size = { w, h }, center = true }))
-    end)
-    if not ok then hl.exec_cmd(cmd) end
-end
--- pgrep is quick; the [t] stops the pattern from matching its own shell.
+-- Settings (SUPER+S, press again to close) and key guide (SUPER+H).
+-- They float because of the window rules in hyprland.lua.
 local function running(pattern)
     local ok, res = pcall(os.execute, "pgrep -f '" .. pattern .. "' >/dev/null 2>&1")
     return ok and res == true
 end
 local settings_pat = "hypr-tv/[t]vsettings\\.sh"
-B(m .. " + S", function()                                                                    -- settings (toggle)
+B(m .. " + S", function()
     return function()
         if running(settings_pat) then
             hl.exec_cmd("pkill -f '" .. settings_pat .. "'")
         else
-            open_floating("kitty --class tvsettings -o font_size=10 " .. dir .. "/tvsettings.sh", 760, 520)
+            hl.exec_cmd("kitty --class tvsettings -o font_size=10 " .. dir .. "/tvsettings.sh")
         end
     end
 end)
-B(m .. " + H", function()                                                                    -- guide
-    return function() open_floating("kitty --class tvguide -e less " .. dir .. "/KEYS.txt", 760, 640) end
-end)
+B(m .. " + H", exec("kitty --class tvguide -o font_size=10 -e less " .. dir .. "/KEYS.txt"))
 
 -- Workspaces: SUPER+1..0, SUPER+SHIFT+1..0 (0 = workspace 10)
 for i = 1, 10 do

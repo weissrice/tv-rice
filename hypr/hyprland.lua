@@ -107,6 +107,12 @@ if S.oled == "yes" then
     pcall(hl.config, { decoration = { screen_shader = dir .. "/shaders/oled.frag" } })
 end
 
+-- The rice's own tool windows float in the middle of the screen instead of tiling.
+pcall(hl.window_rule, { name = "tv-small", match = { class = "^(tvsettings|tvguide)$" },
+    float = true, center = true, size = { 780, 560 } })
+pcall(hl.window_rule, { name = "tv-tools", match = { class = "^(tvsystem|tvnet)$" },
+    float = true, center = true, size = { 1000, 650 } })
+
 hl.curve("smooth", { type = "bezier", points = { {0.25, 0.1}, {0.25, 1} } })
 hl.animation({ leaf = "global",     enabled = true, speed = 3, bezier = "smooth" })
 hl.animation({ leaf = "windows",    enabled = true, speed = 3, bezier = "smooth", style = "popin 95%" })

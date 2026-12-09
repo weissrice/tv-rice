@@ -1,192 +1,542 @@
 #!/usr/bin/env bash
-# TV control panel: a live terminal dashboard drawn in the left panel.
-# Needs: jq, playerctl, wpctl (pipewire). Missing ones are skipped quietly.
+# TV control panel: a live, clickable terminal dashboard drawn in the left panel.
+#
+# Mouse:
+#   Channels      click = go to workspace, scroll = next/previous workspace
+#   CPU / RAM     click = open btop
+#   VOL           click = mute, scroll = volume
+#   BRI           scroll = brightness
+#   Player name   click = switch to the next media player
+#   Progress bar  click = seek there, scroll = skip 5 s
+#   Buttons       previous / play-pause / next, shuffle, repeat
+#   Update notice click = open the updater
+#
+# Needs: jq, playerctl, wpctl (PipeWire), socat (instant updates). Missing ones are skipped.
 
 . "$(dirname "$(readlink -f "$0")")/lib.sh"
 
-# Always show the date in English, whatever the system language is.
+# English dates whatever the system language; a UTF-8 locale so text slicing is per character.
 export LC_TIME=C LC_ALL=
+# Check that text is really handled per character (the locale might be named but not installed).
+_u="é"
+if ((${#_u} != 1)); then
+    for _l in C.UTF-8 en_US.UTF-8 C.utf8; do
+        export LC_CTYPE=$_l
+        _u="é"
+        ((${#_u} == 1)) && break
+    done
+fi
+unset _u _l
 
+# ---------------------------------------------------------------- colors and glyphs
 O=$(rgb "$(get accent)")   # accent
 T=$'\e[38;2;217;205;189m'  # text
 M=$'\e[38;2;122;106;92m'   # muted
 G=$'\e[38;2;106;153;85m'   # green
 B=$'\e[38;2;74;111;165m'   # blue
+Y=$'\e[38;2;214;170;80m'   # yellow
 X=$'\e[0m'
 RV=$'\e[7m'
+BD=$'\e[1m'
 SP=(▁ ▂ ▃ ▄ ▅ ▆ ▇ █)
-CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/hypr-tv"
-VER=$(cat "$DIR/VERSION" 2>/dev/null || echo "?")
-hist=()
-prev_t=0
-prev_i=0
+# Nerd Font icons (kitty ships these symbols built in)
+I_PREV="󰒮"; I_NEXT="󰒭"; I_PLAY="󰐊"; I_PAUSE="󰏤"; I_SHUF="󰒝"; I_LOOP="󰑖"; I_LOOP1="󰑘"
+SEP=$'\x1f'
 
-# Listen to Hyprland's event socket so workspace changes redraw instantly,
-# instead of waiting for the next once-a-second refresh.
+CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/hypr-tv"
+VER=$(tr -d '[:space:]' < "$DIR/VERSION" 2>/dev/null); VER=${VER:-?}
+
+# ---------------------------------------------------------------- state
+hist=(); prev_t=0; prev_i=0
+c=0; mp=0; vol=""; mute=""; batp=""; bst=""; bri=""
+act=""; occ=" "; win_title=""
+players=(); sel_player=""; P=""
+m_status=""; m_title=""; m_artist=""; m_album=""; m_len=0; m_pos=0; m_at=0; m_shuf=""; m_loop=""
+upd=""
+W=30
+last_tick=-1
+need_ws=1
+media_due=0
+now_us=0
+
+# ---------------------------------------------------------------- input
+# Everything the panel reacts to (Hyprland events, mouse clicks) arrives as lines
+# on fd 3, so the main loop waits on one place with a timeout.
+fifo="${XDG_RUNTIME_DIR:-/tmp}/hypr-tv-panel.$$"
+rm -f "$fifo"
+mkfifo -m 600 "$fifo" || exit 1
+exec 3<>"$fifo"
+rm -f "$fifo"
+
 EV=""
-evpid=""
 sock="${XDG_RUNTIME_DIR:-/run/user/$UID}/hypr/${HYPRLAND_INSTANCE_SIGNATURE:-}/.socket2.sock"
 if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ] && [ -S "$sock" ] && command -v socat >/dev/null 2>&1; then
-    exec 3< <(socat -u "UNIX-CONNECT:$sock" - 2>/dev/null \
-        | grep --line-buffered -E '^(workspace|workspacev2|focusedmon|focusedmonv2|createworkspace|createworkspacev2|destroyworkspace|destroyworkspacev2|openwindow|closewindow|movewindow|movewindowv2)>>')
-    evpid=$!
+    socat -u "UNIX-CONNECT:$sock" - 2>/dev/null \
+        | grep --line-buffered -E '^(workspacev2|focusedmonv2|createworkspacev2|destroyworkspacev2|openwindow|closewindow|movewindowv2|activewindow)>>' >&3 &
     EV=1
 fi
 
-cleanup() {
-    tput cnorm
-    if [ -n "$evpid" ]; then pkill -P "$evpid" 2>/dev/null; kill "$evpid" 2>/dev/null; fi
-    exit
+# Mouse: SGR reports look like ESC [ < button ; column ; row M  (M = press, m = release)
+mouse_reader() {
+    local ch s
+    while IFS= read -rsn1 ch; do
+        [ "$ch" = $'\e' ] || continue
+        IFS= read -rsn1 -t 0.05 ch || continue; [ "$ch" = "[" ] || continue
+        IFS= read -rsn1 -t 0.05 ch || continue; [ "$ch" = "<" ] || continue
+        s=""
+        while IFS= read -rsn1 -t 0.05 ch; do
+            case "$ch" in M|m) break ;; esac
+            s+=$ch
+        done
+        [ "$ch" = M ] || continue
+        echo "mouse ${s//;/ }"
+    done
 }
-tput civis
-trap cleanup INT TERM EXIT
-clear
-last_tick=-1
-np_tick=-1
+MOUSE=""
+exec 4<&0
+if [ -t 4 ]; then
+    stty -echo -icanon min 1 time 0 <&4 2>/dev/null
+    printf '\e[?1000h\e[?1006h'
+    mouse_reader <&4 >&3 &
+    MOUSE=1
+fi
 
-cpu_pct() {
+cleanup() {
+    trap - INT TERM EXIT
+    printf '\e[?1000l\e[?1006l'
+    tput cnorm 2>/dev/null
+    [ -n "$MOUSE" ] && stty sane <&4 2>/dev/null
+    pkill -P $$ 2>/dev/null
+    exit 0
+}
+trap cleanup INT TERM EXIT
+tput civis 2>/dev/null
+printf '\e[2J'
+
+# ---------------------------------------------------------------- data (once a second)
+read_cpu() {
     local _ u n s i w q sq st
     read -r _ u n s i w q sq st _ < /proc/stat
-    local idle=$((i + w))
-    local total=$((u + n + s + i + w + q + sq + st))
-    local dt=$((total - prev_t))
-    local di=$((idle - prev_i))
-    prev_t=$total
-    prev_i=$idle
-    if [ "$dt" -gt 0 ]; then echo $(((100 * (dt - di)) / dt)); else echo 0; fi
+    local idle=$((i + w)) total=$((u + n + s + i + w + q + sq + st))
+    local dt=$((total - prev_t)) di=$((idle - prev_i))
+    prev_t=$total; prev_i=$idle
+    if ((dt > 0)); then c=$(((100 * (dt - di)) / dt)); else c=0; fi
+    ((c < 0)) && c=0; ((c > 100)) && c=100
+    hist+=("$c")
+    while ((${#hist[@]} > W - 4)); do hist=("${hist[@]:1}"); done
 }
 
-bar() { # bar <percent> <width>
-    local p=$1 w=$2
-    ((p > 100)) && p=100
-    local f=$((p * w / 100))
-    local out="" k
-    for ((k = 0; k < w; k++)); do
-        if ((k < f)); then out+="█"; else out+="░"; fi
+read_mem() {
+    local k v mt=0 ma=0
+    while read -r k v _; do
+        case "$k" in
+            MemTotal:) mt=$v ;;
+            MemAvailable:) ma=$v; break ;;
+        esac
+    done < /proc/meminfo
+    ((mt > 0)) && mp=$(((mt - ma) * 100 / mt))
+}
+
+read_vol() {
+    vol=""; mute=""
+    command -v wpctl >/dev/null 2>&1 || return
+    local r f ip fp
+    r=$(wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null) || return
+    f=${r#Volume: }; f=${f%% *}
+    [[ $f =~ ^[0-9]+(\.[0-9]+)?$ ]] || return
+    ip=${f%%.*}
+    if [[ $f == *.* ]]; then fp=${f#*.}00; fp=${fp:0:2}; else fp=00; fi
+    vol=$((10#$ip * 100 + 10#$fp))
+    [[ $r == *MUTED* ]] && mute=1
+}
+
+read_bat() {
+    batp=""; bst=""
+    local b
+    for b in /sys/class/power_supply/BAT*; do
+        if [ -r "$b/capacity" ]; then batp=$(<"$b/capacity"); bst=$(<"$b/status"); break; fi
     done
-    printf '%s' "$out"
 }
 
-sec() { printf '%s▌ %s%s\e[K\n' "$O" "$1" "$X"; }
+read_bri() {
+    bri=""
+    local d cur max
+    for d in /sys/class/backlight/*; do
+        [ -r "$d/brightness" ] && [ -r "$d/max_brightness" ] || continue
+        cur=$(<"$d/brightness"); max=$(<"$d/max_brightness")
+        ((max > 0)) && bri=$((cur * 100 / max))
+        break
+    done
+}
 
-while true; do
-    W=$(tput cols)
-    # Row = "  XXX " (6) + bar + " 100%" (5) + " N" (2): keep 1 column spare
-    BW=$((W - 14))
+read_ws() {
+    command -v hyprctl >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 || return
+    local out
+    out=$({ hyprctl activeworkspace -j; hyprctl workspaces -j; } 2>/dev/null \
+        | jq -rs '"\(.[0].id) " + ([.[1][] | select(.windows > 0) | .id | tostring] | join(" "))' 2>/dev/null) || return
+    [ -n "$out" ] || return
+    act=${out%% *}
+    occ=" ${out#* } "
+}
+
+read_window() {
+    command -v hyprctl >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 || return
+    win_title=$(hyprctl activewindow -j 2>/dev/null | jq -r '.title // ""' 2>/dev/null)
+}
+
+read_latest() {
+    upd=""
+    local l
+    [ -r "$CACHE/latest" ] || return
+    l=$(tr -d '[:space:]' < "$CACHE/latest")
+    [ -n "$l" ] && [ "$l" != "$VER" ] || return
+    [ "$(printf '%s\n%s\n' "$VER" "$l" | sort -V | tail -1)" = "$l" ] && upd=$l
+}
+
+read_media() {
+    P=""; m_status=""
+    command -v playerctl >/dev/null 2>&1 || return
+    local fmt="{{playerInstance}}$SEP{{status}}$SEP{{title}}$SEP{{artist}}$SEP{{album}}$SEP{{mpris:length}}$SEP{{position}}"
+    local lines=() line inst st ti ar al ln po i pick=-1 playing=-1
+    mapfile -t lines < <(playerctl -a metadata --format "$fmt" 2>/dev/null)
+    players=()
+    local -a S TI AR AL LN PO
+    for line in "${lines[@]}"; do
+        IFS=$SEP read -r inst st ti ar al ln po <<<"$line"
+        [ -n "$inst" ] || continue
+        players+=("$inst"); S+=("$st"); TI+=("$ti"); AR+=("$ar"); AL+=("$al"); LN+=("$ln"); PO+=("$po")
+    done
+    ((${#players[@]})) || return
+    for i in "${!players[@]}"; do
+        [ "${players[$i]}" = "$sel_player" ] && pick=$i
+        [ "${S[$i]}" = Playing ] && ((playing < 0)) && playing=$i
+    done
+    ((pick < 0)) && pick=$playing
+    ((pick < 0)) && pick=0
+    P=${players[$pick]}
+    m_status=${S[$pick]}
+    m_title=${TI[$pick]:-Unknown title}
+    m_artist=${AR[$pick]}
+    m_album=${AL[$pick]}
+    [[ ${LN[$pick]} =~ ^[0-9]+$ ]] && m_len=${LN[$pick]} || m_len=0
+    [[ ${PO[$pick]} =~ ^[0-9]+$ ]] && m_pos=${PO[$pick]} || m_pos=0
+    m_at=$now_us
+    m_shuf=$(playerctl -p "$P" shuffle 2>/dev/null)
+    m_loop=$(playerctl -p "$P" loop 2>/dev/null)
+}
+
+# ---------------------------------------------------------------- drawing helpers
+R=0
+RG=()
+L() { buf+="$1"$'\e[K\n'; R=$((R + 1)); }
+region() { RG+=("$R $1 $2 $3"); }   # region <col1> <col2> <action> (on the line just drawn)
+
+rep() { # rep <var> <char> <count>
+    local -n _r=$1
+    local _k
+    _r=""
+    for ((_k = 0; _k < $3; _k++)); do _r+=$2; done
+}
+
+bar() { # bar <var> <percent> <width>
+    local -n _b=$1
+    local _p=$2 _w=$3 _f _k
+    ((_p > 100)) && _p=100; ((_p < 0)) && _p=0
+    _f=$((_p * _w / 100))
+    _b=""
+    for ((_k = 0; _k < _w; _k++)); do
+        if ((_k < _f)); then _b+="█"; else _b+="░"; fi
+    done
+}
+
+marq=""
+mq() { # mq <var> <text> <width> <phase>: scroll text that doesn't fit
+    local -n _m=$1
+    local _txt=$2 _w=$3
+    if ((_w < 1)); then _m=""; return; fi
+    if ((${#_txt} <= _w)); then _m=$_txt; return; fi
+    marq=1
+    local _gap="    "
+    local _s="$_txt$_gap$_txt" _cyc=$((${#_txt} + ${#_gap})) _pause=8
+    local _step=$((now_us / 180000 + $4))
+    local _p=$((_step % (_cyc + _pause)))
+    if ((_p < _pause)); then _p=0; else _p=$((_p - _pause)); fi
+    _m=${_s:_p:_w}
+}
+
+fit() { # fit <var> <text> <width>: cut with an ellipsis
+    local -n _f=$1
+    if ((${#2} <= $3)); then _f=$2; else _f="${2:0:$(($3 - 1))}…"; fi
+}
+
+tm() { # tm <var> <microseconds>
+    local -n _t=$1
+    local _s=$(($2 / 1000000))
+    if ((_s >= 3600)); then printf -v _t '%d:%02d:%02d' $((_s / 3600)) $((_s % 3600 / 60)) $((_s % 60))
+    else printf -v _t '%d:%02d' $((_s / 60)) $((_s % 60)); fi
+}
+
+sec() { L "${O}▌ ${BD}$1${X}${2:+  ${M}$2${X}}"; }
+
+# ---------------------------------------------------------------- render
+render() {
+    buf=$'\e[H'; R=0; RG=(); marq=""
+    local IW=$((W - 4)) BW=$((W - 14)) t v x n lbl col
     ((BW < 4)) && BW=4
 
-    if (( EPOCHSECONDS != last_tick )); then
-    last_tick=$EPOCHSECONDS
-    c=$(cpu_pct)
-    hist+=("$c")
-    while [ "${#hist[@]}" -gt $((W - 4)) ]; do hist=("${hist[@]:1}"); done
-    spark=""
-    for v in "${hist[@]}"; do spark+="${SP[$((v * 7 / 100))]}"; done
-
-    read -r mt ma < <(awk '/MemTotal/{t=$2}/MemAvailable/{a=$2}END{print t, a}' /proc/meminfo)
-    mp=$(((mt - ma) * 100 / mt))
-
-    vol="" ; mute=""
-    if command -v wpctl >/dev/null 2>&1; then
-        vraw=$(wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null)
-        vol=$(awk '{printf "%d", $2*100 + 0.5}' <<<"$vraw")
-        [[ "$vraw" == *MUTED* ]] && mute=1
-    fi
-
-    batp=""
-    for b in /sys/class/power_supply/BAT*; do
-        [ -r "$b/capacity" ] && batp=$(<"$b/capacity") && bst=$(<"$b/status") && break
-    done
-
-    fi
-
-    ws_line=""
-    if command -v hyprctl >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
-        act=$(hyprctl activeworkspace -j 2>/dev/null | jq -r '.id')
-        occ=" $(hyprctl workspaces -j 2>/dev/null | jq -r '[.[] | select(.windows>0) | .id] | join(" ")') "
-        for n in 1 2 3 4 5 6 7 8 9 10; do
-            lbl=$((n % 10))
-            if [ "$n" = "$act" ]; then ws_line+="${O}${RV}${lbl}${X} "
-            elif [[ "$occ" == *" $n "* ]]; then ws_line+="${T}${lbl}${X} "
-            else ws_line+="${M}·${X} "
-            fi
-        done
-    fi
-
-    if (( EPOCHSECONDS != np_tick )); then
-    np_tick=$EPOCHSECONDS
-    np=""
-    if command -v playerctl >/dev/null 2>&1; then
-        np=$(playerctl metadata --format '{{title}}|{{artist}}|{{status}}' 2>/dev/null)
-    fi
-
-    latest=""
-    [ -r "$CACHE/latest" ] && latest=$(<"$CACHE/latest")
-    fi
-
-    buf=$'\e[H'
-    buf+="$(printf '%s%s%s\e[K' "$M" "$(date '+%A')" "$X")"$'\n'
-    buf+="$(printf '%s%s%s\e[K' "$O" "$(date '+%H:%M')" "$X")"$'\n'
-    buf+="$(printf '%s%s%s\e[K' "$T" "$(date '+%d %B %Y')" "$X")"$'\n'
-    if [ -n "$latest" ] && [ "$latest" != "$VER" ] && \
-       [ "$(printf '%s\n%s\n' "$VER" "$latest" | sort -V | tail -1)" = "$latest" ]; then
-        buf+="${O}update ${latest} available${X}  ${M}SUPER+S${X}"$'\e[K\n'
+    local day hm dmy
+    printf -v day '%(%A)T' -1
+    printf -v hm '%(%H:%M)T' -1
+    printf -v dmy '%(%d %B %Y)T' -1
+    L "${M}${day}${X}"
+    L "${O}${BD}${hm}${X}"
+    L "${T}${dmy}${X}"
+    if [ -n "$upd" ]; then
+        L "${Y}↑ update ${upd}${X} ${M}click${X}"; region 1 "$W" open-updates
     else
-        buf+="${M}v${VER}${X}"$'\e[K\n'
+        L "${M}v${VER}${X}"
     fi
-    buf+=$'\e[K\n'
+    L ""
 
-    buf+="$(sec 'Channels')"$'\n'
-    buf+="  $ws_line"$'\e[K\n\e[K\n'
+    # Channels
+    sec "Channels"
+    local ws=""
+    for n in 1 2 3 4 5 6 7 8 9 10; do
+        lbl=$((n % 10))
+        if [ "$n" = "$act" ]; then ws+="${O}${RV}${lbl}${X} "
+        elif [[ $occ == *" $n "* ]]; then ws+="${T}${lbl}${X} "
+        else ws+="${M}·${X} "
+        fi
+    done
+    L "  $ws"
+    for n in 1 2 3 4 5 6 7 8 9 10; do
+        col=$((3 + 2 * (n - 1)))
+        region "$col" $((col + 1)) "ws $n"
+    done
+    if [ -n "$win_title" ]; then
+        mq t "$win_title" $((W - 6)) 0
+        L "  ${M}▸${X} ${T}${t}${X}"
+    fi
+    L ""
 
-    buf+="$(sec 'Signal')"$'\n'
-    buf+="  ${M}CPU${X} ${O}$(bar "$c" "$BW")${X} $(printf '%3d' "$c")%"$'\e[K\n'
-    buf+="  ${M}RAM${X} ${B}$(bar "$mp" "$BW")${X} $(printf '%3d' "$mp")%"$'\e[K\n'
+    # Signal
+    sec "Signal"
+    bar v "$c" "$BW";  printf -v x '%3d' "$c";  L "  ${M}CPU${X} ${O}${v}${X} ${x}%"; region 1 "$W" btop
+    bar v "$mp" "$BW"; printf -v x '%3d' "$mp"; L "  ${M}RAM${X} ${B}${v}${X} ${x}%"; region 1 "$W" btop
     if [ -n "$vol" ]; then
         if [ -n "$mute" ]; then
-            buf+="  ${M}VOL ${X}${M}$(bar 0 "$BW") mute${X}"$'\e[K\n'
+            bar v 0 "$BW"; L "  ${M}VOL ${v} mute${X}"
         else
-            buf+="  ${M}VOL${X} ${G}$(bar "$vol" "$BW")${X} $(printf '%3d' "$vol")%"$'\e[K\n'
+            bar v "$vol" "$BW"; printf -v x '%3d' "$vol"; L "  ${M}VOL${X} ${G}${v}${X} ${x}%"
         fi
+        region 1 "$W" vol
+    fi
+    if [ -n "$bri" ]; then
+        bar v "$bri" "$BW"; printf -v x '%3d' "$bri"; L "  ${M}BRI${X} ${Y}${v}${X} ${x}%"; region 1 "$W" bri
     fi
     if [ -n "$batp" ]; then
-        buf+="  ${M}BAT${X} ${G}$(bar "$batp" "$BW")${X} $(printf '%3d' "$batp")% ${M}$(case "$bst" in Charging) echo "+";; Full) echo "=";; *) echo " ";; esac)${X}"$'\e[K\n'
+        local bs=" "
+        case "$bst" in Charging) bs="+" ;; Full) bs="=" ;; esac
+        bar v "$batp" "$BW"; printf -v x '%3d' "$batp"; L "  ${M}BAT${X} ${G}${v}${X} ${x}% ${M}${bs}${X}"
     fi
-    buf+=$'\e[K\n'
-    buf+="  ${O}${spark}${X}"$'\e[K\n\e[K\n'
+    local spark=""
+    for v in "${hist[@]}"; do spark+="${SP[$((v * 7 / 100))]}"; done
+    L "  ${O}${spark}${X}"
+    L ""
 
-    buf+="$(sec 'Now playing')"$'\n'
-    if [ -n "$np" ]; then
-        IFS='|' read -r title artist status <<<"$np"
-        buf+="  ${T}${title:0:$((W - 4))}${X}"$'\e[K\n'
-        buf+="  ${M}${artist:0:$((W - 4))} · ${status}${X}"$'\e[K\n'
+    # Now playing
+    if [ -z "$P" ]; then
+        sec "Now playing"
+        L "  ${M}nothing playing${X}"
     else
-        buf+="  ${M}nothing playing${X}"$'\e[K\n'
-    fi
-    buf+=$'\e[K\n'
+        local pname=${P%%.*} state="${M}paused${X}"
+        [ "$m_status" = Playing ] && state="${G}playing${X}"
+        [ "$m_status" = Stopped ] && state="${M}stopped${X}"
+        sec "Now playing"
+        if ((${#players[@]} > 1)); then
+            local idx=1 i
+            for i in "${!players[@]}"; do [ "${players[$i]}" = "$P" ] && idx=$((i + 1)); done
+            L "  ${T}${pname}${X} ${M}${idx}/${#players[@]} ⇄${X} ${state}"
+        else
+            L "  ${T}${pname}${X} ${state}"
+        fi
+        region 1 "$W" player-next
 
-    buf+="$(sec 'Keys')"$'\n'
-    buf+="  ${M}SUPER+Return${X} terminal"$'\e[K\n'
-    buf+="  ${M}SUPER+D${X}      launcher"$'\e[K\n'
-    buf+="  ${M}SUPER+1-0${X}    workspace"$'\e[K\n'
-    buf+="  ${M}SUPER+S${X}      settings"$'\e[K\n'
-    buf+="  ${M}SUPER+H${X}      all keys"$'\e[K\n'
+        mq t "$m_title" "$IW" 0;   L "  ${T}${BD}${t}${X}"
+        if [ -n "$m_artist" ]; then mq t "$m_artist" "$IW" 3; L "  ${O}${t}${X}"; fi
+        if [ -n "$m_album" ];  then fit t "$m_album" "$IW";   L "  ${M}${t}${X}"; fi
+
+        if ((m_len > 0)); then
+            local pos=$m_pos tp tl pw fill rest c1
+            [ "$m_status" = Playing ] && pos=$((m_pos + now_us - m_at))
+            ((pos > m_len)) && pos=$m_len; ((pos < 0)) && pos=0
+            tm tp "$pos"; tm tl "$m_len"
+            pw=$((IW - ${#tp} - ${#tl} - 2))
+            if ((pw >= 4)); then
+                local done_=$((pos * (pw - 1) / m_len))
+                rep fill "━" "$done_"
+                rep rest "─" $((pw - 1 - done_))
+                L "  ${M}${tp}${X} ${O}${fill}${T}●${M}${rest}${X} ${M}${tl}${X}"
+                c1=$((3 + ${#tp} + 1))
+                region "$c1" $((c1 + pw - 1)) "seek $c1 $((c1 + pw - 1))"
+            else
+                L "  ${M}${tp} / ${tl}${X}"
+            fi
+        fi
+
+        local pp=$I_PLAY
+        [ "$m_status" = Playing ] && pp=$I_PAUSE
+        L "  ${O}[${X} ${T}${I_PREV}${X} ${O}]${X} ${O}[${X} ${T}${BD}${pp}${X} ${O}]${X} ${O}[${X} ${T}${I_NEXT}${X} ${O}]${X}"
+        region 3 7 prev; region 9 13 toggle; region 15 19 next
+
+        if [ -n "$m_shuf" ] || [ -n "$m_loop" ]; then
+            local sc=$M lc=$M li=$I_LOOP ll="repeat" line="  " p1=3
+            [ "$m_shuf" = On ] && sc=$O
+            case "$m_loop" in
+                Playlist) lc=$O; ll="repeat all" ;;
+                Track)    lc=$O; li=$I_LOOP1; ll="repeat one" ;;
+            esac
+            if [ -n "$m_shuf" ]; then
+                line+="${sc}${I_SHUF} shuffle${X}  "
+            fi
+            if [ -n "$m_loop" ]; then line+="${lc}${li} ${ll}${X}"; fi
+            L "$line"
+            if [ -n "$m_shuf" ]; then region 3 11 shuffle; p1=14; fi
+            [ -n "$m_loop" ] && region "$p1" $((p1 + 1 + ${#ll})) loop
+        fi
+    fi
+    L ""
 
     printf '%s\e[J' "$buf"
+}
 
-    # Wait for a Hyprland event (redraw at once) or 1 second (refresh stats).
-    if [ -n "$EV" ]; then
-        read -r -t 1 -u 3 _
-        rc=$?
-        if (( rc > 0 && rc <= 128 )); then
-            # Event stream ended (e.g. Hyprland restarted): fall back to polling.
-            EV=""
-            exec 3<&-
+# ---------------------------------------------------------------- actions
+dispatch() { # Lua-config Hyprland first, then the classic dispatcher syntax
+    hyprctl dispatch "$1" >/dev/null 2>&1 || { [ -n "$2" ] && hyprctl dispatch $2 >/dev/null 2>&1; }
+}
+pl() { [ -n "$P" ] && playerctl -p "$P" "$@" >/dev/null 2>&1; }
+open_term() { setsid -f kitty --class "$1" "${@:2}" </dev/null >/dev/null 2>&1; }
+
+act_on() { # act_on <button> <action...>
+    local b=$1 a=$2
+    shift 2
+    case "$a" in
+        ws)
+            case "$b" in
+                0)  act=$1; dispatch "hl.dsp.focus({ workspace = $1 })" "workspace $1" ;;
+                64) dispatch 'hl.dsp.focus({ workspace = "e-1" })' "workspace e-1" ;;
+                65) dispatch 'hl.dsp.focus({ workspace = "e+1" })' "workspace e+1" ;;
+            esac
+            need_ws=1 ;;
+        prev)   [ "$b" = 0 ] && { pl previous; media_due=$((now_us + 250000)); } ;;
+        next)   [ "$b" = 0 ] && { pl next; media_due=$((now_us + 250000)); } ;;
+        toggle)
+            [ "$b" = 0 ] || return
+            pl play-pause
+            # Show the change at once; the real state is read back shortly after.
+            if [ "$m_status" = Playing ]; then m_pos=$((m_pos + now_us - m_at)); m_status=Paused
+            else m_status=Playing; fi
+            m_at=$now_us
+            media_due=$((now_us + 300000)) ;;
+        seek)
+            ((m_len > 0)) || return
+            local pos
+            case "$b" in
+                0)  pos=$(( (mx - $1) * m_len / ($2 - $1 + 1) )) ;;
+                64) pos=$(( m_pos + (m_status == Playing ? now_us - m_at : 0) + 5000000 )) ;;
+                65) pos=$(( m_pos + (m_status == Playing ? now_us - m_at : 0) - 5000000 )) ;;
+                *)  return ;;
+            esac
+            ((pos < 0)) && pos=0; ((pos > m_len)) && pos=$m_len
+            pl position $((pos / 1000000))
+            m_pos=$pos; m_at=$now_us
+            media_due=$((now_us + 400000)) ;;
+        shuffle) [ "$b" = 0 ] && { pl shuffle Toggle; media_due=$((now_us + 200000)); } ;;
+        loop)
+            [ "$b" = 0 ] || return
+            case "$m_loop" in None) pl loop Playlist ;; Playlist) pl loop Track ;; *) pl loop None ;; esac
+            media_due=$((now_us + 200000)) ;;
+        player-next)
+            [ "$b" = 0 ] && ((${#players[@]} > 1)) || return
+            local i
+            for i in "${!players[@]}"; do
+                if [ "${players[$i]}" = "$P" ]; then sel_player=${players[$(((i + 1) % ${#players[@]}))]}; break; fi
+            done
+            read_media ;;
+        vol)
+            case "$b" in
+                0)  wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle >/dev/null 2>&1 ;;
+                64) wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+ >/dev/null 2>&1 ;;
+                65) wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%- >/dev/null 2>&1 ;;
+            esac
+            read_vol ;;
+        bri)
+            case "$b" in
+                64) brightnessctl -q set +5% >/dev/null 2>&1 ;;
+                65) brightnessctl -q -n 1 set 5%- >/dev/null 2>&1 ;;
+            esac
+            read_bri ;;
+        btop)         [ "$b" = 0 ] && open_term tvsystem -e btop ;;
+        open-updates) [ "$b" = 0 ] && open_term tvsettings -e "$DIR/tvupdate.sh" menu ;;
+    esac
+}
+
+mx=0
+click() { # click <button> <col> <row>
+    local b=$1 r a c1 c2 rest
+    mx=$2
+    # Only presses of the left button and the wheel
+    case "$b" in 0|64|65) ;; *) return ;; esac
+    for r in "${RG[@]}"; do
+        read -r a c1 c2 rest <<<"$r"
+        if (( a == $3 && $2 >= c1 && $2 <= c2 )); then
+            act_on "$b" $rest
+            return
         fi
-        # Several events often arrive together; take them all in one redraw.
-        while read -r -t 0.02 -u 3 _; do :; done
-    else
-        # No event socket: poll workspaces 4 times a second instead.
-        sleep 0.25
+    done
+}
+
+handle() {
+    case "$1" in
+        mouse\ *)
+            local _ b x y
+            read -r _ b x y <<<"$1"
+            [[ $b =~ ^[0-9]+$ && $x =~ ^[0-9]+$ && $y =~ ^[0-9]+$ ]] && click "$b" "$x" "$y" ;;
+        activewindow\>\>*)
+            local rest=${1#activewindow>>}
+            win_title=${rest#*,}
+            need_ws=1 ;;
+        *) need_ws=1 ;;
+    esac
+}
+
+# ---------------------------------------------------------------- main loop
+now_us=${EPOCHREALTIME//[.,]/}
+read_window
+while :; do
+    now_us=${EPOCHREALTIME//[.,]/}
+    if ((EPOCHSECONDS != last_tick)); then
+        last_tick=$EPOCHSECONDS
+        x=$(tput cols 2>/dev/null); [[ $x =~ ^[0-9]+$ ]] && W=$x
+        read_cpu; read_mem; read_vol; read_bat; read_bri; read_latest; read_media
+        need_ws=1
+    elif ((media_due && now_us >= media_due)); then
+        media_due=0
+        read_media
+    fi
+    if ((need_ws)); then need_ws=0; read_ws; fi
+
+    render
+
+    # Wait for input. Redraw often while text is scrolling or a click is pending,
+    # otherwise once a second (events and clicks still redraw at once).
+    if [ -n "$marq" ] || ((media_due)); then to=0.18
+    elif [ -z "$EV" ]; then to=0.25
+    else to=1
+    fi
+    if read -r -t "$to" -u 3 line; then
+        now_us=${EPOCHREALTIME//[.,]/}
+        handle "$line"
+        while read -r -t 0.01 -u 3 line; do handle "$line"; done
     fi
 done

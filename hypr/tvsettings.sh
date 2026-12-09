@@ -30,6 +30,7 @@ draw() {
     row 8 "GitHub repo (owner/name)" "$(get repo)"
     row 9 "Updates..."             ""
     echo
+    printf '  %sk%s  keybinds\n' "$O" "$X"
     printf '  %sp%s  size preset (compact / normal / large)\n' "$O" "$X"
     printf '  %sr%s  reset appearance to defaults\n' "$O" "$X"
     printf '  %sa%s  apply changes now      %sq%s  quit\n\n' "$O" "$X" "$O" "$X"
@@ -108,6 +109,7 @@ while true; do
            O=$(rgb "$(get accent)") ;;
         o) if [ "$(get oled)" = yes ]; then put oled no; else put oled yes; fi
            dirty=1; msg="OLED look: $(get oled)" ;;
+        k) tput cnorm; less -R "$DIR/KEYS.txt" </dev/tty; tput civis ;;
         p) preset ;;
         r) sed -i '/^\(panel_cols\|panel_font\|gaps_out\|border_size\|rounding\|accent\|frame\|scale\)=/d' "$SETTINGS" 2>/dev/null
            dirty=1; msg="appearance reset" ;;

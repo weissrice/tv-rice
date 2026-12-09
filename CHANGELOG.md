@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.4.0
+Now playing
+- Long titles and artists scroll instead of being cut off.
+- Clickable previous / play-pause / next buttons.
+- Progress bar with times: click to seek, scroll to skip 5 seconds.
+- Shuffle and repeat (off / all / one) toggles.
+- Album line; prefers the player that's actually playing; click the player name to switch
+  between players (e.g. Spotify and a browser).
+
+Panel
+- Click a channel to go to it; scroll over channels for next/previous.
+- Shows the focused window's title under the channels.
+- Click VOL to mute, scroll on it for volume; new BRI row, scroll for brightness.
+- Click CPU or RAM to open btop; click the update notice to open the updater.
+- Keys section removed from the panel (now in settings: SUPER+S, then k).
+- Redraws no longer start extra programs, so smooth scrolling stays light.
+
+Windows
+- Settings, key guide, btop and network windows now float in the middle of the screen
+  (window rules) instead of filling it.
+
 ## 1.3.2
 - Panel workspaces update instantly (~50 ms) when you switch, using Hyprland's event socket
   instead of a once-a-second refresh. Needs socat; without it, updates within ~0.25 s.

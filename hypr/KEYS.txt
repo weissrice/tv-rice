@@ -1,4 +1,5 @@
 TV rice keybinds (same keys as Serpantinum). Press q to close this.
+Also here: SUPER+S, then k.
 
 Windows
   SUPER + Left/Right/Up/Down         focus
@@ -41,3 +42,12 @@ Screenshots
   SUPER + SHIFT + Print              full screen, then edit
 
 Not available in the TV rice (Serpantinum widgets): SUPER + Q (music), SUPER + W (wallpaper)
+
+Panel (mouse)
+  Channels                           click: go to workspace, scroll: next/previous
+  CPU / RAM                          click: open btop
+  VOL                                click: mute, scroll: volume
+  BRI                                scroll: brightness
+  Player name                        click: switch player
+  Progress bar                       click: seek, scroll: skip 5 s
+  Media buttons                      previous / play-pause / next, shuffle, repeat
