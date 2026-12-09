@@ -17,6 +17,13 @@ declare -A DEF=(
     [scale]=1
     [oled]=yes
     [eq]=yes
+    [crt]=no
+    [static]=no
+    [lockanim]=yes
+    [mode]=auto
+    [night]=off
+    [wallpaper]=""
+    [ws_names]=""
 )
 
 # get <key>  -> value from settings.conf, or the default

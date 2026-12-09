@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.6.0
+Capture
+- Print opens a capture menu: screenshot area / window / screen, text from an area (copied,
+  nothing saved), color picker, and recording (area, screen, + system audio, + microphone).
+- ● REC timer in the panel while recording; click it (or press Print) to stop.
+
+TV look
+- CRT look: scanlines, phosphor mask, vignette (works together with the OLED look).
+- Channel-change static when switching workspaces (off by default).
+- "TV off" animation before the lock screen (on by default).
+
+Panel
+- Click the date for a calendar popup (arrow keys / scroll / click ‹ › to change month).
+- NET row (Wi-Fi name and signal; click for network settings).
+- PWR row (click to switch power profile).
+- MSG row: new notifications (click to see them) and do-not-disturb (click to toggle).
+- Channel names next to the Channels heading.
+- The mouse pointer turns into a hand over anything clickable.
+
+Settings and machine
+- Settings rebuilt: arrow keys, Enter, mouse; scrolls on small windows.
+- Display mode setting (defaults to the highest refresh rate, e.g. 144 Hz), night light,
+  wallpaper with "accent from wallpaper", color presets.
+- Doctor page lists missing packages and the command to install them.
+
 ## 1.5.4
 - Removed an outdated option name that Hyprland 0.57 reports as a config error.
 

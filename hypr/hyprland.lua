@@ -9,7 +9,7 @@ local dir = (os.getenv("XDG_CONFIG_HOME") or (home .. "/.config")) .. "/hypr-tv"
 local S = {
     panel_cols = "30", panel_font = "9", gaps_out = "6", border_size = "2",
     rounding = "0", accent = "f26b3a", frame = "8a5a44", repo = "", auto_check = "yes",
-    scale = "1", oled = "yes",
+    scale = "1", oled = "yes", crt = "no", mode = "auto",
 }
 local sf = io.open(dir .. "/settings.conf", "r")
 if sf then
@@ -37,7 +37,10 @@ TV = { dir = dir, mod = "SUPER", S = S }
 -- which on many laptops makes every app bigger.
 local scale = "auto"
 if S.scale ~= "auto" then scale = num("scale", 0.5, 3, 1) end
-hl.monitor({ output = "", mode = "preferred", position = "auto", scale = scale })
+-- Display mode: "auto" = highest refresh rate (e.g. 144 Hz), or a mode picked in settings.
+local mode = "highrr"
+if S.mode and S.mode:match("^%d+x%d+@[%d.]+$") then mode = S.mode end
+hl.monitor({ output = "", mode = mode, position = "auto", scale = scale })
 
 hl.env("XCURSOR_SIZE", "24")
 hl.env("HYPRCURSOR_SIZE", "24")
@@ -49,6 +52,7 @@ hl.env("NIXOS_OZONE_WL", "1")
 hl.on("hyprland.start", function()
     hl.exec_cmd(dir .. "/tvpanel-start.sh")
     hl.exec_cmd("mako -c " .. dir .. "/mako.conf")
+    hl.exec_cmd(dir .. "/tvapply.sh start")        -- wallpaper, night light
     hl.exec_cmd("command -v cliphist >/dev/null && wl-paste --type text --watch cliphist store")
     hl.exec_cmd("command -v cliphist >/dev/null && wl-paste --type image --watch cliphist store")
     if S.auto_check == "yes" and S.repo ~= "" then
@@ -102,9 +106,14 @@ pcall(hl.config, { general = {
 pcall(hl.config, { general = { float_gaps = 6 } })
 pcall(hl.config, { misc = { focus_on_activate = true, font_family = "JetBrains Mono" } })
 
--- OLED look (screen shader from Serpantinum). Toggle with o in SUPER+S.
-if S.oled == "yes" then
-    pcall(hl.config, { decoration = { screen_shader = dir .. "/shaders/oled.frag" } })
+-- Screen shader: OLED look and/or CRT look (both toggled in SUPER+S).
+-- tvfx.sh uses the same rule when it puts the shader back after an effect.
+local shader
+if S.crt == "yes" and S.oled ~= "no" then shader = "crt-oled.frag"
+elseif S.crt == "yes" then shader = "crt.frag"
+elseif S.oled ~= "no" then shader = "oled.frag" end
+if shader then
+    pcall(hl.config, { decoration = { screen_shader = dir .. "/shaders/" .. shader } })
 end
 
 -- The rice's own tool windows float in the middle of the screen instead of tiling.

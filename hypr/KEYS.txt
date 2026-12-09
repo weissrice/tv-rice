@@ -32,12 +32,14 @@ TV rice
   SUPER + R                          reload config and panel
   SUPER + SHIFT + E                  log out of Hyprland
   SUPER + H                          this guide
-  SUPER + L                          lock
+  SUPER + L                          lock (with the TV-off animation if enabled)
   SUPER + SPACE                      play / pause
 
-Screenshots
-  Print                              region
-  SHIFT + Print                      region, then edit
+Capture
+  Print                              capture menu: screenshot area / window / screen,
+                                     text from area, color picker, screen recording
+                                     (press again to close; shows "Stop" while recording)
+  SHIFT + Print                      region screenshot, then edit
   SUPER + Print                      full screen
   SUPER + SHIFT + Print              full screen, then edit
 
@@ -51,3 +53,11 @@ Panel (mouse)
   Player name                        click: switch player
   Progress bar                       click: seek, scroll: skip 5 s
   Media buttons                      previous / play-pause / next, shuffle, repeat
+  Date / time                        click: calendar
+  ● REC                              click: stop recording
+  NET                                click: network settings
+  PWR                                click: next power profile
+  MSG / dnd                          click: notifications / do not disturb
+
+Settings (SUPER+S)
+  ↑ ↓ move   ← → change   Enter edit or open   a apply   q close (applies changes)

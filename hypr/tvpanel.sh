@@ -10,6 +10,10 @@
 #   Progress bar  click = seek there, scroll = skip 5 s
 #   Buttons       previous / play-pause / next, shuffle, repeat
 #   Update notice click = open the updater
+#   Date          click = calendar popup
+#   ● REC         click = stop recording
+#   NET           click = network settings      PWR  click = next power profile
+#   MSG           click = notifications         dnd  click = do not disturb
 #
 # Needs: jq, playerctl, wpctl (PipeWire), socat (instant updates). Missing ones are skipped.
 
@@ -35,6 +39,7 @@ M=$'\e[38;2;122;106;92m'   # muted
 G=$'\e[38;2;106;153;85m'   # green
 B=$'\e[38;2;74;111;165m'   # blue
 Y=$'\e[38;2;214;170;80m'   # yellow
+RD=$'\e[38;2;224;90;90m'   # red
 X=$'\e[0m'
 RV=$'\e[7m'
 BD=$'\e[1m'
@@ -44,6 +49,7 @@ I_PREV="󰒮"; I_NEXT="󰒭"; I_PLAY="󰐊"; I_PAUSE="󰏤"; I_SHUF="󰒝"; I_LO
 SEP=$'\x1f'
 
 CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/hypr-tv"
+FX_STATIC=$(get static)
 VER=$(tr -d '[:space:]' < "$DIR/VERSION" 2>/dev/null); VER=${VER:-?}
 
 # ---------------------------------------------------------------- state
@@ -53,6 +59,17 @@ act=""; occ=" "; win_title=""
 players=(); sel_player=""; P=""
 m_status=""; m_title=""; m_artist=""; m_album=""; m_len=0; m_pos=0; m_at=0; m_shuf=""; m_loop=""; m_haspos=""; m_key=""; m_seen=0
 upd=""
+net=""; net_sig=-1; pwr=""; pwrs=(); msg_new=0; dnd=""; rec_el=-1
+slow_tick=0
+hover=""
+REC="${XDG_RUNTIME_DIR:-/tmp}/hypr-tv-rec"
+SEEN="${XDG_RUNTIME_DIR:-/tmp}/hypr-tv-msg-seen"
+# Channel names from settings: ws_names=1=web;2=code
+declare -A WSN=()
+_names=$(sed -n 's/^ws_names=//p' "$SETTINGS" 2>/dev/null | tail -1)
+IFS=';' read -ra _parts <<<"$_names"
+for _p in "${_parts[@]}"; do [[ $_p =~ ^([0-9]+)=(.+)$ ]] && WSN[${BASH_REMATCH[1]}]=${BASH_REMATCH[2]}; done
+unset _names _parts _p
 W=30
 last_tick=-1
 need_ws=1
@@ -96,14 +113,14 @@ MOUSE=""
 exec 4<&0
 if [ -t 4 ]; then
     stty -echo -icanon min 1 time 0 <&4 2>/dev/null
-    printf '\e[?1000h\e[?1006h'
+    printf '\e[?1000h\e[?1003h\e[?1006h'
     mouse_reader <&4 >&3 &
     MOUSE=1
 fi
 
 cleanup() {
     trap - INT TERM EXIT
-    printf '\e[?1000l\e[?1006l\e[?7h'
+    printf '\e[?1000l\e[?1003l\e[?1006l\e[?7h\e]22;default\e\\'
     tput cnorm 2>/dev/null
     [ -n "$MOUSE" ] && stty sane <&4 2>/dev/null
     eq_stop
@@ -184,6 +201,55 @@ read_ws() {
 read_window() {
     command -v hyprctl >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 || return
     win_title=$(hyprctl activewindow -j 2>/dev/null | jq -r '.title // ""' 2>/dev/null)
+}
+
+read_rec() { # recording indicator (state file written by tvcapture.sh)
+    rec_el=-1
+    local p st f
+    [ -r "$REC" ] || return
+    read -r p st f < "$REC"
+    [[ $p =~ ^[0-9]+$ ]] && [ -d "/proc/$p" ] && rec_el=$((EPOCHSECONDS - st))
+}
+
+read_net() { # every few seconds
+    net=""; net_sig=-1
+    command -v nmcli >/dev/null 2>&1 || return
+    local line ty stt con
+    while IFS=: read -r ty stt con; do
+        [ "$stt" = connected ] || continue
+        case "$ty" in
+            wifi) net=$con; break ;;
+            ethernet) [ -z "$net" ] && net="wired" ;;
+        esac
+    done < <(nmcli -t -f TYPE,STATE,CONNECTION device 2>/dev/null)
+    [ -n "$net" ] || { net="offline"; return; }
+    if [ "$net" != wired ]; then
+        local u sg
+        while IFS=: read -r u sg; do [ "$u" = "*" ] && net_sig=$sg && break; done \
+            < <(nmcli -t -f IN-USE,SIGNAL device wifi list --rescan no 2>/dev/null)
+    fi
+}
+
+read_pwr() {
+    pwr=""; pwrs=()
+    command -v powerprofilesctl >/dev/null 2>&1 || return
+    pwr=$(powerprofilesctl get 2>/dev/null)
+    local l
+    while IFS= read -r l; do
+        [[ $l =~ ^[[:space:]*]*([a-z-]+):[[:space:]]*$ ]] && pwrs+=("${BASH_REMATCH[1]}")
+    done < <(powerprofilesctl list 2>/dev/null)
+}
+
+read_msg() {
+    msg_new=0; dnd=""
+    command -v makoctl >/dev/null 2>&1 || return
+    local total seen=0
+    total=$({ makoctl list 2>/dev/null; makoctl history 2>/dev/null; } | grep -c '^Notification')
+    [ -r "$SEEN" ] && read -r seen < "$SEEN"
+    [[ $seen =~ ^[0-9]+$ ]] || seen=0
+    ((total < seen)) && { seen=$total; echo "$seen" > "$SEEN"; }
+    msg_new=$((total - seen))
+    makoctl mode 2>/dev/null | grep -qx do-not-disturb && dnd=1
 }
 
 read_latest() {
@@ -416,9 +482,13 @@ render() {
     printf -v day '%(%A)T' -1
     printf -v hm '%(%H:%M)T' -1
     printf -v dmy '%(%d %B %Y)T' -1
-    L "${M}${day}${X}"
-    L "${O}${BD}${hm}${X}"
-    L "${T}${dmy}${X}"
+    if ((rec_el >= 0)); then
+        printf -v x '%d:%02d' $((rec_el / 60)) $((rec_el % 60))
+        L "${RD}${BD}● REC${X} ${T}${x}${X}  ${M}■ stop${X}"; region 1 "$W" rec-stop
+    fi
+    L "${M}${day}${X}";        region 1 "$W" calendar
+    L "${O}${BD}${hm}${X}";    region 1 "$W" calendar
+    L "${T}${dmy}${X}";        region 1 "$W" calendar
     if [ -n "$upd" ]; then
         L "${Y}↑ update ${upd}${X} ${M}click${X}"; region 1 "$W" open-updates
     else
@@ -427,7 +497,12 @@ render() {
     L ""
 
     # Channels
-    sec "Channels"
+    if [ -n "$act" ] && [ -n "${WSN[$act]:-}" ]; then
+        fit t "${WSN[$act]}" $((W - 14))
+        sec "Channels" "$t"
+    else
+        sec "Channels"
+    fi
     local ws="" step=2 gapc=" "
     ((W < 23)) && { step=1; gapc=""; }     # narrow panel: no spaces between channels
     for n in 1 2 3 4 5 6 7 8 9 10; do
@@ -467,6 +542,33 @@ render() {
         local bs=" "
         case "$bst" in Charging) bs="+" ;; Full) bs="=" ;; esac
         bar v "$batp" "$BW"; printf -v x '%3d' "$batp"; L "  ${M}BAT${X} ${G}${v}${X} ${x}% ${M}${bs}${X}"
+    fi
+    if [ -n "$net" ]; then
+        local nb="" lv k
+        if ((net_sig >= 0)); then
+            lv=$(( (net_sig + 24) / 25 ))           # 0..4 bars
+            for k in 1 2 3 4; do
+                if ((k <= lv)); then nb+="${G}${SP[$((k * 2 - 1))]}"; else nb+="${M}${SP[$((k * 2 - 1))]}"; fi
+            done
+            nb+="$X "
+        fi
+        fit t "$net" $((W - 6 - (net_sig >= 0 ? 5 : 0)))
+        if [ "$net" = offline ]; then L "  ${M}NET${X} ${RD}offline${X}"
+        else L "  ${M}NET${X} ${nb}${T}${t}${X}"; fi
+        region 1 "$W" net
+    fi
+    if [ -n "$pwr" ]; then
+        local pc=$T
+        case "$pwr" in performance) pc=$O ;; power-saver) pc=$G ;; esac
+        L "  ${M}PWR${X} ${pc}${pwr}${X}"; region 1 "$W" pwr
+    fi
+    if command -v makoctl >/dev/null 2>&1; then
+        local mtxt="${M}none${X}" mlen=4 dtxt="${M}dnd${X}"
+        ((msg_new > 0)) && { mtxt="${O}${BD}${msg_new} new${X}"; mlen=$((${#msg_new} + 4)); }
+        [ -n "$dnd" ] && dtxt="${RD}${BD}dnd on${X}"
+        L "  ${M}MSG${X} ${mtxt}  ${dtxt}"
+        region 3 $((6 + mlen)) msg
+        region $((8 + mlen)) "$W" dnd
     fi
     local spark=""
     for v in "${hist[@]}"; do spark+="${SP[$((v * 7 / 100))]}"; done
@@ -583,7 +685,8 @@ act_on() { # act_on <button> <action...>
     case "$a" in
         ws)
             case "$b" in
-                0)  act=$1; dispatch "hl.dsp.focus({ workspace = $1 })" "workspace $1" ;;
+                0)  act=$1; dispatch "hl.dsp.focus({ workspace = $1 })" "workspace $1"
+                    [ "$FX_STATIC" = yes ] && { "$DIR/tvfx.sh" static & } ;;
                 64) dispatch 'hl.dsp.focus({ workspace = "e-1" })' "workspace e-1" ;;
                 65) dispatch 'hl.dsp.focus({ workspace = "e+1" })' "workspace e+1" ;;
             esac
@@ -637,23 +740,54 @@ act_on() { # act_on <button> <action...>
             esac
             read_bri ;;
         btop)         [ "$b" = 0 ] && open_term tvsystem 1000 650 -e btop ;;
+        calendar)     [ "$b" = 0 ] && open_term tvcal 300 300 -o font_size=11 "$DIR/tvcal.sh" ;;
+        net)          [ "$b" = 0 ] && open_term tvnet 900 600 -e nmtui ;;
+        msg)          [ "$b" = 0 ] && { open_term tvnotif 640 520 -o font_size=10 "$DIR/tvnotif.sh"; msg_new=0; } ;;
+        dnd)          [ "$b" = 0 ] && { makoctl mode -t do-not-disturb >/dev/null 2>&1; read_msg; } ;;
+        rec-stop)     [ "$b" = 0 ] && { "$DIR/tvcapture.sh" stop & rec_el=-1; } ;;
+        pwr)
+            [ "$b" = 0 ] && ((${#pwrs[@]})) || return
+            local order=(power-saver balanced performance) nx="" i j
+            for i in "${!order[@]}"; do
+                [ "${order[$i]}" = "$pwr" ] || continue
+                for j in 1 2 3; do
+                    local cand=${order[$(((i + j) % 3))]}
+                    [[ " ${pwrs[*]} " == *" $cand "* ]] && { nx=$cand; break; }
+                done
+            done
+            [ -n "$nx" ] && powerprofilesctl set "$nx" >/dev/null 2>&1
+            read_pwr ;;
         open-updates) [ "$b" = 0 ] && open_term tvsettings 780 560 -o font_size=10 -e "$DIR/tvupdate.sh" menu ;;
     esac
 }
 
 mx=0
-click() { # click <button> <col> <row>
-    local b=$1 r a c1 c2 rest
-    mx=$2
-    # Only presses of the left button and the wheel
-    case "$b" in 0|64|65) ;; *) return ;; esac
+region_at() { # region_at <col> <row> -> sets HIT to "c1 c2 action..." or ""
+    local r a c1 c2 rest
+    HIT=""
     for r in "${RG[@]}"; do
         read -r a c1 c2 rest <<<"$r"
-        if (( a == $3 && $2 >= c1 && $2 <= c2 )); then
-            act_on "$b" $rest
-            return
-        fi
+        if (( a == $2 && $1 >= c1 && $1 <= c2 )); then HIT="$c1 $c2 $rest"; return; fi
     done
+}
+
+click() { # click <button> <col> <row>
+    local b=$1 c1 c2 rest
+    mx=$2
+    region_at "$2" "$3"
+    if ((b >= 32 && b < 64)); then
+        # Mouse moved: show a hand pointer over clickable things (no redraw needed).
+        local want=default
+        [ -n "$HIT" ] && want=pointer
+        if [ "$want" != "$hover" ]; then hover=$want; printf '\e]22;%s\e\\' "$want"; fi
+        return
+    fi
+    # Only presses of the left button and the wheel
+    case "$b" in 0|64|65) ;; *) return ;; esac
+    dirty=1
+    [ -n "$HIT" ] || return
+    read -r c1 c2 rest <<<"$HIT"
+    act_on "$b" $rest
 }
 
 handle() {
@@ -665,8 +799,8 @@ handle() {
         activewindow\>\>*)
             local rest=${1#activewindow>>}
             win_title=${rest#*,}
-            need_ws=1 ;;
-        *) need_ws=1 ;;
+            need_ws=1; dirty=1 ;;
+        *) need_ws=1; dirty=1 ;;
     esac
 }
 
@@ -680,7 +814,11 @@ while :; do
     if ((EPOCHSECONDS != last_tick)); then
         last_tick=$EPOCHSECONDS
         x=$(tput cols 2>/dev/null); [[ $x =~ ^[0-9]+$ ]] && W=$x
-        read_cpu; read_mem; read_vol; read_bat; read_bri; read_latest; read_media
+        read_cpu; read_mem; read_vol; read_bat; read_bri; read_latest; read_media; read_rec
+        if ((EPOCHSECONDS - slow_tick >= 5)); then
+            slow_tick=$EPOCHSECONDS
+            read_net; read_pwr; read_msg
+        fi
         eq_manage
         need_ws=1
         full=1
@@ -709,8 +847,9 @@ while :; do
     fi
     if read -r -t "$to" -u 3 line; then
         now_us=${EPOCHREALTIME//[.,]/}
+        dirty=0
         handle "$line"
         while read -r -t 0.01 -u 3 line; do handle "$line"; done
-        full=1
+        ((dirty)) && full=1
     fi
 done

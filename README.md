@@ -26,9 +26,17 @@ Try it from a TTY with `start-hyprland -- --config ~/.config/hypr-tv/hyprland.lu
 
 ## Settings (SUPER+S)
 
-Panel width and font size (with compact / normal / large presets), window gap, border size,
-corner rounding, accent and frame colors, and your GitHub repo. Press `a` to apply, or `q` to
-apply and quit. The same values live in `settings.conf` if you prefer to edit it by hand.
+Arrow keys to move and change, Enter to edit or open, `a` to apply, `q` to close (applies
+changes). Covers panel size and presets, gaps, borders, rounding, color presets, wallpaper and
+"accent from wallpaper", display mode (refresh rate) and scale, OLED and CRT looks, night light,
+TV effects (channel static, TV-off lock, equalizer), channel names, updates, keybinds, and a
+Doctor page that lists missing packages. Values live in `settings.conf`.
+
+## Capture (Print)
+
+A menu with screenshots (area, window, screen), text recognition from an area (copied, no file
+saved), a color picker, and screen recording (area, screen, with system audio or microphone).
+While recording, the panel shows ● REC with a timer; click it or press Print to stop.
 
 ## Updates from GitHub
 

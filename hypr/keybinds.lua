@@ -69,13 +69,13 @@ B("XF86MonBrightnessDown", exec("brightnessctl -q -n 1 set 5%-"), { locked = tru
 B("XF86MonBrightnessUp",   exec("brightnessctl -q set +5%"),      { locked = true })
 
 -- Screenshots
-B("Print",                  exec(dir .. "/tvshot.sh"),                { locked = true })
+B("Print",                  exec(dir .. "/tvcapture.sh"))            -- capture menu (again to close)
 B("SHIFT + Print",          exec(dir .. "/tvshot.sh --edit"),         { locked = true })
 B("SUPER + Print",          exec(dir .. "/tvshot.sh --full"),         { locked = true })
 B("SUPER + SHIFT + Print",  exec(dir .. "/tvshot.sh --full --edit"),  { locked = true })
 
 -- Lock
-local lock = "hyprlock -c " .. dir .. "/hyprlock.conf"
+local lock = dir .. "/tvfx.sh lock"     -- "TV off" animation (if enabled), then hyprlock
 B("XF86PowerOff", exec(lock), { locked = true })
 B(m .. " + L",    exec(lock), { repeating = true, locked = true })
 
@@ -122,9 +122,15 @@ B(m .. " + S", function()
 end)
 B(m .. " + H", exec(dir .. "/tvfloat.sh tvguide 780 560 kitty --class tvguide -o font_size=10 -e less " .. dir .. "/KEYS.txt"))
 
--- Workspaces: SUPER+1..0, SUPER+SHIFT+1..0 (0 = workspace 10)
+-- Workspaces: SUPER+1..0, SUPER+SHIFT+1..0 (0 = workspace 10).
+-- Switching plays the channel-change static when it's turned on in settings.
 for i = 1, 10 do
     local key = tostring(i % 10)
-    B(m .. " + " .. key,           function() return hl.dsp.focus({ workspace = i }) end)
-    B(m .. " + SHIFT + " .. key,   function() return hl.dsp.window.move({ workspace = i }) end)
+    B(m .. " + " .. key, function()
+        return function()
+            hl.dispatch(hl.dsp.focus({ workspace = i }))
+            if TV.S.static == "yes" then hl.exec_cmd(dir .. "/tvfx.sh static") end
+        end
+    end)
+    B(m .. " + SHIFT + " .. key, function() return hl.dsp.window.move({ workspace = i }) end)
 end
