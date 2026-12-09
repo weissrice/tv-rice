@@ -107,7 +107,8 @@ B(m .. " + V", exec("pavucontrol"))                                             
 -- They float because of the window rules in hyprland.lua.
 local function running(pattern)
     local ok, res = pcall(os.execute, "pgrep -f '" .. pattern .. "' >/dev/null 2>&1")
-    return ok and res == true
+    -- Lua 5.4 returns true, Lua 5.1 / LuaJIT return 0 on success
+    return ok and (res == true or res == 0)
 end
 local settings_pat = "hypr-tv/[t]vsettings\\.sh"
 B(m .. " + S", function()

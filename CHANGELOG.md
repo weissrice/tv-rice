@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.2
+- Settings window: new windows were opening fullscreen, and Hyprland refuses to float or
+  resize a fullscreen window. The launcher now leaves fullscreen first.
+- The launcher only picks the window it just opened, not an older one of the same kind.
+- SUPER+S closes settings again when it's open (the check didn't work with Hyprland's Lua).
+
 ## 1.5.1
 - Floating tool windows: wait until the window is on screen before floating it, check that
   it worked, and retry another way if not.

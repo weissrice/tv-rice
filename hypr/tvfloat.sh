@@ -13,17 +13,21 @@ exec 2>>"$log"
 say() { printf '%s %s\n' "$(date +%T.%N | cut -c1-12)" "$*" >>"$log"; }
 say "---- open $cls ${w}x$h: $*"
 
-setsid -f "$@" </dev/null >/dev/null 2>&1
+command -v hyprctl >/dev/null 2>&1 || { setsid -f "$@" </dev/null >/dev/null 2>&1; say "no hyprctl"; exit 0; }
+command -v jq >/dev/null 2>&1 || { setsid -f "$@" </dev/null >/dev/null 2>&1; say "no jq"; exit 0; }
 
-command -v hyprctl >/dev/null 2>&1 || { say "no hyprctl"; exit 0; }
-command -v jq >/dev/null 2>&1 || { say "no jq"; exit 0; }
+# Windows of this class that already exist, so only the new one gets picked.
+before=$(hyprctl clients -j 2>/dev/null | jq -c --arg c "$cls" '[.[] | select(.class == $c or .initialClass == $c) | .address]')
+[ -n "$before" ] || before='[]'
+
+setsid -f "$@" </dev/null >/dev/null 2>&1
 
 # Wait up to 4 s for the new window to be mapped (actually on screen). A float
 # command sent before that can be ignored.
 addr=""
 for _ in $(seq 40); do
-    addr=$(hyprctl clients -j 2>/dev/null | jq -r --arg c "$cls" \
-        '[.[] | select((.class == $c or .initialClass == $c) and (.mapped != false))] | sort_by(.focusHistoryID) | .[0].address // empty')
+    addr=$(hyprctl clients -j 2>/dev/null | jq -r --arg c "$cls" --argjson old "$before" \
+        '[.[] | select((.class == $c or .initialClass == $c) and (.mapped != false) and ((.address as $a | $old | index($a)) == null))] | .[0].address // empty')
     [ -n "$addr" ] && break
     sleep 0.1
 done
@@ -46,6 +50,22 @@ d() { local r; r=$(hyprctl dispatch "$1" 2>&1); say "dispatch $1 -> $r"; }
 is_floating() {
     [ "$(hyprctl clients -j 2>/dev/null | jq -r --arg a "$addr" '.[] | select(.address == $a) | .floating')" = true ]
 }
+
+is_fullscreen() {
+    local f
+    f=$(hyprctl clients -j 2>/dev/null | jq -r --arg a "$addr" '.[] | select(.address == $a) | (.fullscreen // 0)')
+    [ -n "$f" ] && [ "$f" != 0 ] && [ "$f" != false ]
+}
+# New windows can open fullscreen/maximized; Hyprland refuses to float, resize or move
+# those ("Window is fullscreen"), so take it out of that state first.
+if is_fullscreen; then
+    say "window opened fullscreen; leaving fullscreen"
+    d "hl.dsp.focus({ window = \"address:$addr\" })"
+    d 'hl.dsp.window.fullscreen_state({ internal = 0, client = 0 })'
+    sleep 0.1
+    is_fullscreen && { d 'hl.dsp.window.fullscreen()'; sleep 0.1; }
+    is_fullscreen && say "still fullscreen"
+fi
 
 for attempt in 1 2 3; do
     d "hl.dsp.window.float({ action = \"set\", window = \"address:$addr\" })"
