@@ -4,6 +4,7 @@ window {
     background-color: rgba(14, 11, 9, 0.96);
     color: #d9cdbd;
     font-family: "JetBrains Mono", monospace;
+    border: 2px solid @ACCENT@;
 }
 
 entry {

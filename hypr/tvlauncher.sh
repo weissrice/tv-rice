@@ -17,10 +17,22 @@ if command -v nwg-drawer >/dev/null 2>&1; then
     mkdir -p "$cssdir"
     sed "s/@ACCENT@/#$(get accent)/g" "$DIR/drawer.css" > "$cssdir/tv-drawer.css"
 
+    # Size: a centered box, 60% of the screen wide and 70% tall, instead of fullscreen.
+    # Margins are in logical pixels, so divide the monitor size by its scale.
+    sw=1920; sh=1080
+    if command -v hyprctl >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
+        read -r w h < <(hyprctl monitors -j 2>/dev/null | jq -r \
+            '[.[] | select(.focused)][0] // .[0] | "\((.width / .scale) | floor) \((.height / .scale) | floor)"' 2>/dev/null)
+        [[ $w =~ ^[0-9]+$ && $h =~ ^[0-9]+$ && $w -gt 400 && $h -gt 300 ]] && { sw=$w; sh=$h; }
+    fi
+    mx=$(( sw * 20 / 100 ))   # left/right margin -> 60% wide
+    my=$(( sh * 15 / 100 ))   # top/bottom margin -> 70% tall
+
     lock="hyprlock -c $DIR/hyprlock.conf"
     exec nwg-drawer \
         -s tv-drawer.css \
-        -c 7 -is 56 -spacing 16 \
+        -ml "$mx" -mr "$mx" -mt "$my" -mb "$my" \
+        -c 6 -is 48 -spacing 12 \
         -lang en \
         -ovl \
         -term kitty -fm dolphin \

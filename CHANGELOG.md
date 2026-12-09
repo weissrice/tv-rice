@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.3.1
+- The app launcher is a centered window (60% x 70% of the screen) with an accent border, not fullscreen.
+
 ## 1.3.0
 - New app launcher (SUPER+D): app icons in a grid, category buttons, search, and
   lock/log out/sleep/reboot/power off buttons. Press SUPER+D again or Esc to close.
