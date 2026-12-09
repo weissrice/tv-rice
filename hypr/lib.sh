@@ -16,6 +16,7 @@ declare -A DEF=(
     [auto_check]=yes
     [scale]=1
     [oled]=yes
+    [eq]=yes
 )
 
 # get <key>  -> value from settings.conf, or the default

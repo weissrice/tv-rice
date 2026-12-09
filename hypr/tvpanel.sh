@@ -106,6 +106,8 @@ cleanup() {
     printf '\e[?1000l\e[?1006l\e[?7h'
     tput cnorm 2>/dev/null
     [ -n "$MOUSE" ] && stty sane <&4 2>/dev/null
+    eq_stop
+    rm -f "$eqcfg"
     pkill -P $$ 2>/dev/null
     exit 0
 }
@@ -255,6 +257,102 @@ read_media() {
     m_loop=$(playerctl -p "$P" loop 2>/dev/null)
 }
 
+# ---------------------------------------------------------------- equalizer (cava)
+# cava runs only while something is playing. A small reader keeps the latest frame in
+# a file; the panel reads it with a builtin (no new process per frame).
+EQ_ON=""
+[ "$(get eq)" != no ] && command -v cava >/dev/null 2>&1 && EQ_ON=1
+EQ_BARS=16
+eqf="${XDG_RUNTIME_DIR:-/tmp}/hypr-tv-eq.$$"
+eqcfg="${XDG_RUNTIME_DIR:-/tmp}/hypr-tv-cava.$$.conf"
+eqpid=""
+eq_row=0; eq_col=0; eq_n=0; eq_last=""; eq_idle_since=0
+EQ=()
+
+eq_start() {
+    [ -n "$EQ_ON" ] && [ -z "$eqpid" ] || return
+    cat > "$eqcfg" <<CFG
+[general]
+framerate = 20
+bars = $EQ_BARS
+autosens = 1
+[output]
+method = raw
+raw_target = /dev/stdout
+data_format = ascii
+ascii_max_range = 7
+bar_delimiter = 59
+frame_delimiter = 10
+[smoothing]
+noise_reduction = 70
+CFG
+    (
+        cava -p "$eqcfg" 2>/dev/null | while IFS= read -r l; do printf '%s\n' "$l" > "$eqf"; done
+    ) &
+    eqpid=$!
+}
+
+eq_stop() {
+    [ -n "$eqpid" ] || return
+    pkill -P "$eqpid" 2>/dev/null
+    kill "$eqpid" 2>/dev/null
+    eqpid=""
+    EQ=()
+    rm -f "$eqf"
+}
+
+# Called once a second: run cava while playing, stop it 3 s after playback stops.
+eq_manage() {
+    [ -n "$EQ_ON" ] || return
+    if [ -n "$P" ] && [ "$m_status" = Playing ]; then
+        eq_idle_since=0
+        eq_start
+    elif [ -n "$eqpid" ]; then
+        ((eq_idle_since == 0)) && eq_idle_since=$EPOCHSECONDS
+        ((EPOCHSECONDS - eq_idle_since >= 3)) && eq_stop
+    fi
+}
+
+eq_read() { # latest frame -> EQ array of levels 0..7
+    local l
+    [ -n "$eqpid" ] && [ -r "$eqf" ] || { EQ=(); return; }
+    IFS= read -r l < "$eqf" 2>/dev/null || return
+    l=${l%;}
+    local -a v
+    IFS=';' read -ra v <<<"$l"
+    ((${#v[@]} == EQ_BARS)) && EQ=("${v[@]}")   # ignore a half-written frame
+}
+
+eq_str() { # eq_str <var> <width>: bars resampled to the width
+    local -n _e=$1
+    local n=$2 i k lv
+    _e=""
+    ((n > 0)) || return
+    if ((${#EQ[@]} == 0)); then
+        for ((i = 0; i < n; i++)); do _e+="${M}▁"; done
+        _e+=$X
+        return
+    fi
+    for ((i = 0; i < n; i++)); do
+        k=$((i * EQ_BARS / n))
+        lv=${EQ[$k]:-0}
+        [[ $lv =~ ^[0-7]$ ]] || lv=0
+        if ((lv >= 6)); then _e+="${Y}"; elif ((lv >= 3)); then _e+="${O}"; else _e+="${M}"; fi
+        _e+=${SP[$lv]}
+    done
+    _e+=$X
+}
+
+eq_draw() { # redraw just the equalizer cells
+    ((eq_n > 0 && eq_row > 0)) || return
+    local e
+    eq_read
+    eq_str e "$eq_n"
+    [ "$e" = "$eq_last" ] && return
+    eq_last=$e
+    printf '\e[%d;%dH%s' "$eq_row" "$eq_col" "$e"
+}
+
 # ---------------------------------------------------------------- drawing helpers
 R=0
 RG=()
@@ -377,13 +475,27 @@ render() {
 
     # Now playing
     if [ -z "$P" ]; then
+        eq_n=0
         sec "Now playing"
         L "  ${M}nothing playing${X}"
     else
         local pname=${P%%.*} state="${M}paused${X}"
         [ "$m_status" = Playing ] && state="${G}playing${X}"
         [ "$m_status" = Stopped ] && state="${M}stopped${X}"
-        sec "Now playing"
+        # "▌ Now playing" is 13 columns; the equalizer fills the rest of the line.
+        eq_n=0
+        if [ -n "$eqpid" ]; then
+            eq_n=$((W - 16)); ((eq_n > 24)) && eq_n=24
+        fi
+        if ((eq_n >= 3)); then
+            local e
+            eq_read; eq_str e "$eq_n"; eq_last=$e
+            L "${O}▌ ${BD}Now playing${X}  ${e}"
+            eq_row=$R; eq_col=16
+        else
+            eq_n=0
+            sec "Now playing"
+        fi
         if ((${#players[@]} > 1)); then
             local idx=1 i
             for i in "${!players[@]}"; do [ "${players[$i]}" = "$P" ] && idx=$((i + 1)); done
@@ -561,24 +673,37 @@ handle() {
 # ---------------------------------------------------------------- main loop
 now_us=${EPOCHREALTIME//[.,]/}
 read_window
+full=1
+last_full=0
 while :; do
     now_us=${EPOCHREALTIME//[.,]/}
     if ((EPOCHSECONDS != last_tick)); then
         last_tick=$EPOCHSECONDS
         x=$(tput cols 2>/dev/null); [[ $x =~ ^[0-9]+$ ]] && W=$x
         read_cpu; read_mem; read_vol; read_bat; read_bri; read_latest; read_media
+        eq_manage
         need_ws=1
+        full=1
     elif ((media_due && now_us >= media_due)); then
         media_due=0
         read_media
+        full=1
     fi
-    if ((need_ws)); then need_ws=0; read_ws; fi
+    [ -n "$marq" ] && ((now_us - last_full >= 180000)) && full=1
+    if ((need_ws)); then need_ws=0; read_ws; full=1; fi
 
-    render
+    if ((full)); then
+        render
+        full=0
+        last_full=$now_us
+    elif ((eq_n)); then
+        eq_draw
+    fi
 
-    # Wait for input. Redraw often while text is scrolling or a click is pending,
-    # otherwise once a second (events and clicks still redraw at once).
-    if [ -n "$marq" ] || ((media_due)); then to=0.18
+    # Wait for input. 15 fps while the equalizer runs, 5 fps while text scrolls,
+    # otherwise once a second (events and clicks always redraw at once).
+    if ((eq_n)); then to=0.066
+    elif [ -n "$marq" ] || ((media_due)); then to=0.18
     elif [ -z "$EV" ]; then to=0.25
     else to=1
     fi
@@ -586,5 +711,6 @@ while :; do
         now_us=${EPOCHREALTIME//[.,]/}
         handle "$line"
         while read -r -t 0.01 -u 3 line; do handle "$line"; done
+        full=1
     fi
 done

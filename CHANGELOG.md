@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.0
+- Live equalizer next to "Now playing" (needs cava). Runs only while something is playing,
+  updates ~15 times a second by redrawing just its own cells (about 2% of one CPU core).
+  Turn it off with e in SUPER+S.
+
 ## 1.4.3
 - Now playing with Firefox: only readings that include the length are trusted for the
   position (Firefox's other readings report ~0), so the bar no longer jumps to 0:00.

@@ -26,6 +26,7 @@ draw() {
     row 7 "Frame color (hex)"      "$(get frame)"
     row 0 "Display scale"          "$(get scale)"
     row o "OLED look (shader)"     "$(get oled)"
+    row e "Equalizer (needs cava)" "$(get eq)"
     echo
     row 8 "GitHub repo (owner/name)" "$(get repo)"
     row 9 "Updates..."             ""
@@ -107,6 +108,8 @@ while true; do
         8) ask_re "GitHub repo"  repo   '^([A-Za-z0-9._-]+/[A-Za-z0-9._-]+)?$' "owner/name, blank to clear" ;;
         9) "$DIR/tvupdate.sh" menu
            O=$(rgb "$(get accent)") ;;
+        e) if [ "$(get eq)" = yes ]; then put eq no; else put eq yes; fi
+           dirty=1; msg="equalizer: $(get eq)" ;;
         o) if [ "$(get oled)" = yes ]; then put oled no; else put oled yes; fi
            dirty=1; msg="OLED look: $(get oled)" ;;
         k) tput cnorm; less -R "$DIR/KEYS.txt" </dev/tty; tput civis ;;
