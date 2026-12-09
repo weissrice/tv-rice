@@ -4,6 +4,9 @@
 
 . "$(dirname "$(readlink -f "$0")")/lib.sh"
 
+# Always show the date in English, whatever the system language is.
+export LC_TIME=C LC_ALL=
+
 O=$(rgb "$(get accent)")   # accent
 T=$'\e[38;2;217;205;189m'  # text
 M=$'\e[38;2;122;106;92m'   # muted

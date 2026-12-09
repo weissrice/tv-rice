@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.2.1
+- The panel's day and date are always in English, whatever the system language is.
+
 ## 1.2.0
 - Serpantinum's OLED screen shader, on by default; toggle with o in SUPER+S.
 - Gap around floating windows (float_gaps), as in Serpantinum.
