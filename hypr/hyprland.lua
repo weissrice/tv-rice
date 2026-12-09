@@ -9,7 +9,7 @@ local dir = (os.getenv("XDG_CONFIG_HOME") or (home .. "/.config")) .. "/hypr-tv"
 local S = {
     panel_cols = "30", panel_font = "9", gaps_out = "6", border_size = "2",
     rounding = "0", accent = "f26b3a", frame = "8a5a44", repo = "", auto_check = "yes",
-    scale = "1",
+    scale = "1", oled = "yes",
 }
 local sf = io.open(dir .. "/settings.conf", "r")
 if sf then
@@ -49,7 +49,8 @@ hl.env("NIXOS_OZONE_WL", "1")
 hl.on("hyprland.start", function()
     hl.exec_cmd(dir .. "/tvpanel-start.sh")
     hl.exec_cmd("mako -c " .. dir .. "/mako.conf")
-    hl.exec_cmd("command -v cliphist >/dev/null && wl-paste --watch cliphist store")
+    hl.exec_cmd("command -v cliphist >/dev/null && wl-paste --type text --watch cliphist store")
+    hl.exec_cmd("command -v cliphist >/dev/null && wl-paste --type image --watch cliphist store")
     if S.auto_check == "yes" and S.repo ~= "" then
         hl.exec_cmd(dir .. "/tvupdate.sh check quiet")
     end
@@ -98,7 +99,13 @@ pcall(hl.config, { general = {
     resize_on_border = true,
     extend_border_grab_area = 30,
 } })
-pcall(hl.config, { misc = { focus_on_activate = true } })
+pcall(hl.config, { general = { float_gaps = 6 } })
+pcall(hl.config, { misc = { focus_on_activate = true, font_family = "JetBrains Mono" } })
+
+-- OLED look (screen shader from Serpantinum). Toggle with o in SUPER+S.
+if S.oled == "yes" then
+    pcall(hl.config, { decoration = { screen_shader = dir .. "/shaders/oled.frag" } })
+end
 
 hl.curve("smooth", { type = "bezier", points = { {0.25, 0.1}, {0.25, 1} } })
 hl.animation({ leaf = "global",     enabled = true, speed = 3, bezier = "smooth" })

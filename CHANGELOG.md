@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.0
+- Serpantinum's OLED screen shader, on by default; toggle with o in SUPER+S.
+- Gap around floating windows (float_gaps), as in Serpantinum.
+- Clipboard history now keeps images as well as text.
+
 ## 1.1.3
 - Fix: apps were too big because the display scale was left on auto. It now defaults to 1
   (same as Serpantinum) and can be changed in settings (0 = Display scale).

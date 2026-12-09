@@ -15,6 +15,7 @@ declare -A DEF=(
     [repo]=""
     [auto_check]=yes
     [scale]=1
+    [oled]=yes
 )
 
 # get <key>  -> value from settings.conf, or the default

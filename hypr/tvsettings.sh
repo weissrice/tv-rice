@@ -25,6 +25,7 @@ draw() {
     row 6 "Accent color (hex)"     "$(get accent)"
     row 7 "Frame color (hex)"      "$(get frame)"
     row 0 "Display scale"          "$(get scale)"
+    row o "OLED look (shader)"     "$(get oled)"
     echo
     row 8 "GitHub repo (owner/name)" "$(get repo)"
     row 9 "Updates..."             ""
@@ -105,6 +106,8 @@ while true; do
         8) ask_re "GitHub repo"  repo   '^([A-Za-z0-9._-]+/[A-Za-z0-9._-]+)?$' "owner/name, blank to clear" ;;
         9) "$DIR/tvupdate.sh" menu
            O=$(rgb "$(get accent)") ;;
+        o) if [ "$(get oled)" = yes ]; then put oled no; else put oled yes; fi
+           dirty=1; msg="OLED look: $(get oled)" ;;
         p) preset ;;
         r) sed -i '/^\(panel_cols\|panel_font\|gaps_out\|border_size\|rounding\|accent\|frame\|scale\)=/d' "$SETTINGS" 2>/dev/null
            dirty=1; msg="appearance reset" ;;
