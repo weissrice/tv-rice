@@ -51,7 +51,7 @@ hist=(); prev_t=0; prev_i=0
 c=0; mp=0; vol=""; mute=""; batp=""; bst=""; bri=""
 act=""; occ=" "; win_title=""
 players=(); sel_player=""; P=""
-m_status=""; m_title=""; m_artist=""; m_album=""; m_len=0; m_pos=0; m_at=0; m_shuf=""; m_loop=""; m_haspos=""
+m_status=""; m_title=""; m_artist=""; m_album=""; m_len=0; m_pos=0; m_at=0; m_shuf=""; m_loop=""; m_haspos=""; m_key=""; m_seen=0
 upd=""
 W=30
 last_tick=-1
@@ -194,32 +194,61 @@ read_latest() {
 }
 
 read_media() {
-    P=""; m_status=""
-    command -v playerctl >/dev/null 2>&1 || return
+    command -v playerctl >/dev/null 2>&1 || { P=""; return; }
     local fmt="{{playerInstance}}$SEP{{status}}$SEP{{title}}$SEP{{artist}}$SEP{{album}}$SEP{{mpris:length}}$SEP{{position}}"
     local lines=() line inst st ti ar al ln po i pick=-1 playing=-1
     mapfile -t lines < <(playerctl -a metadata --format "$fmt" 2>/dev/null)
-    players=()
-    local -a S TI AR AL LN PO
+    local -a PL S TI AR AL LN PO
     for line in "${lines[@]}"; do
         IFS=$SEP read -r inst st ti ar al ln po <<<"$line"
         [ -n "$inst" ] || continue
-        players+=("$inst"); S+=("$st"); TI+=("$ti"); AR+=("$ar"); AL+=("$al"); LN+=("$ln"); PO+=("$po")
+        PL+=("$inst"); S+=("$st"); TI+=("$ti"); AR+=("$ar"); AL+=("$al"); LN+=("$ln"); PO+=("$po")
     done
-    ((${#players[@]})) || return
-    for i in "${!players[@]}"; do
-        [ "${players[$i]}" = "$sel_player" ] && pick=$i
+    if ((${#PL[@]} == 0)); then
+        # Players often vanish for a moment while seeking or changing track: keep
+        # showing the last state for 3 seconds instead of flashing "nothing playing".
+        ((now_us - m_seen < 3000000)) && [ -n "$P" ] && return
+        P=""; players=()
+        return
+    fi
+    players=("${PL[@]}")
+    m_seen=$now_us
+    for i in "${!PL[@]}"; do
+        [ "${PL[$i]}" = "$sel_player" ] && pick=$i
         [ "${S[$i]}" = Playing ] && ((playing < 0)) && playing=$i
     done
     ((pick < 0)) && pick=$playing
     ((pick < 0)) && pick=0
-    P=${players[$pick]}
+
+    local key="${PL[$pick]}|${TI[$pick]}"
+    local len=0 pos=0 haspos=""
+    [[ ${LN[$pick]} =~ ^[0-9]+$ ]] && len=${LN[$pick]}
+    [[ ${PO[$pick]} =~ ^[0-9]+$ ]] && { pos=${PO[$pick]}; haspos=1; }
+    # Position 0 with no length is almost always a placeholder, not a real position.
+    ((len == 0 && pos == 0)) && haspos=""
+
+    if [ "$key" = "$m_key" ]; then
+        # Same track. Some players (Firefox especially) leave the length out or report
+        # position 0 in some readings; don't let a bad reading undo a good one.
+        ((len == 0 && m_len > 0)) && len=$m_len
+        if [ -n "$m_haspos" ]; then
+            local est=$m_pos
+            [ "$m_status" = Playing ] && est=$((m_pos + now_us - m_at))
+            if [ -z "$haspos" ] || { ((pos == 0)) && ((est > 2000000)); }; then
+                pos=$est; haspos=1
+            fi
+        fi
+    fi
+
+    P=${PL[$pick]}
+    m_key=$key
     m_status=${S[$pick]}
     m_title=${TI[$pick]:-Unknown title}
     m_artist=${AR[$pick]}
     m_album=${AL[$pick]}
-    [[ ${LN[$pick]} =~ ^[0-9]+$ ]] && m_len=${LN[$pick]} || m_len=0
-    if [[ ${PO[$pick]} =~ ^[0-9]+$ ]]; then m_pos=${PO[$pick]}; m_haspos=1; else m_pos=0; m_haspos=""; fi
+    m_len=$len
+    m_pos=$pos
+    m_haspos=$haspos
     m_at=$now_us
     m_shuf=$(playerctl -p "$P" shuffle 2>/dev/null)
     m_loop=$(playerctl -p "$P" loop 2>/dev/null)
@@ -387,7 +416,7 @@ render() {
             fi
         elif [ -n "$m_haspos" ] && ((m_pos > 0)); then
             tm tp "$pos"
-            L "  ${M}${tp} ${O}●${M} live${X}"
+            L "  ${M}${tp} ${O}●${M} elapsed${X}"
         else
             if ((W < 30)); then t="no progress info"; else t="no progress from ${pname}"; fi
             fit t "$t" "$IW"
@@ -465,7 +494,7 @@ act_on() { # act_on <button> <action...>
             esac
             ((pos < 0)) && pos=0; ((pos > m_len)) && pos=$m_len
             pl position $((pos / 1000000))
-            m_pos=$pos; m_at=$now_us
+            m_pos=$pos; m_at=$now_us; m_haspos=1
             media_due=$((now_us + 400000)) ;;
         shuffle) [ "$b" = 0 ] && { pl shuffle Toggle; media_due=$((now_us + 200000)); } ;;
         loop)

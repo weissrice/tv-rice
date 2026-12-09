@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.2
+- Now playing: steady progress bar with players (like Firefox) that sometimes leave out the
+  length or report position 0. The last good values are kept for the same track.
+- No more "nothing playing" flash while seeking or changing track.
+- Elapsed-only time is labelled "elapsed", not "live".
+- New tvmedia-debug.sh: logs what players report, for troubleshooting.
+
 ## 1.4.1
 - Panel never wraps lines (a wrapped line shifted rows and broke clicks); narrow panels get
   compact channels and short labels.
