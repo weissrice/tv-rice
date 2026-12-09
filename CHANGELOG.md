@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.1
+- Panel never wraps lines (a wrapped line shifted rows and broke clicks); narrow panels get
+  compact channels and short labels.
+- Now playing always shows a progress line and the shuffle/repeat row, and says when the
+  player (e.g. Firefox) doesn't provide them, instead of hiding them.
+
 ## 1.4.0
 Now playing
 - Long titles and artists scroll instead of being cut off.

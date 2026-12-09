@@ -51,7 +51,7 @@ hist=(); prev_t=0; prev_i=0
 c=0; mp=0; vol=""; mute=""; batp=""; bst=""; bri=""
 act=""; occ=" "; win_title=""
 players=(); sel_player=""; P=""
-m_status=""; m_title=""; m_artist=""; m_album=""; m_len=0; m_pos=0; m_at=0; m_shuf=""; m_loop=""
+m_status=""; m_title=""; m_artist=""; m_album=""; m_len=0; m_pos=0; m_at=0; m_shuf=""; m_loop=""; m_haspos=""
 upd=""
 W=30
 last_tick=-1
@@ -103,7 +103,7 @@ fi
 
 cleanup() {
     trap - INT TERM EXIT
-    printf '\e[?1000l\e[?1006l'
+    printf '\e[?1000l\e[?1006l\e[?7h'
     tput cnorm 2>/dev/null
     [ -n "$MOUSE" ] && stty sane <&4 2>/dev/null
     pkill -P $$ 2>/dev/null
@@ -111,7 +111,7 @@ cleanup() {
 }
 trap cleanup INT TERM EXIT
 tput civis 2>/dev/null
-printf '\e[2J'
+printf '\e[?7l\e[2J'   # no line wrapping: anything too long is cut, rows never shift
 
 # ---------------------------------------------------------------- data (once a second)
 read_cpu() {
@@ -219,7 +219,7 @@ read_media() {
     m_artist=${AR[$pick]}
     m_album=${AL[$pick]}
     [[ ${LN[$pick]} =~ ^[0-9]+$ ]] && m_len=${LN[$pick]} || m_len=0
-    [[ ${PO[$pick]} =~ ^[0-9]+$ ]] && m_pos=${PO[$pick]} || m_pos=0
+    if [[ ${PO[$pick]} =~ ^[0-9]+$ ]]; then m_pos=${PO[$pick]}; m_haspos=1; else m_pos=0; m_haspos=""; fi
     m_at=$now_us
     m_shuf=$(playerctl -p "$P" shuffle 2>/dev/null)
     m_loop=$(playerctl -p "$P" loop 2>/dev/null)
@@ -300,18 +300,19 @@ render() {
 
     # Channels
     sec "Channels"
-    local ws=""
+    local ws="" step=2 gapc=" "
+    ((W < 23)) && { step=1; gapc=""; }     # narrow panel: no spaces between channels
     for n in 1 2 3 4 5 6 7 8 9 10; do
         lbl=$((n % 10))
-        if [ "$n" = "$act" ]; then ws+="${O}${RV}${lbl}${X} "
-        elif [[ $occ == *" $n "* ]]; then ws+="${T}${lbl}${X} "
-        else ws+="${M}·${X} "
+        if [ "$n" = "$act" ]; then ws+="${O}${RV}${lbl}${X}${gapc}"
+        elif [[ $occ == *" $n "* ]]; then ws+="${T}${lbl}${X}${gapc}"
+        else ws+="${M}·${X}${gapc}"
         fi
     done
     L "  $ws"
     for n in 1 2 3 4 5 6 7 8 9 10; do
-        col=$((3 + 2 * (n - 1)))
-        region "$col" $((col + 1)) "ws $n"
+        col=$((3 + step * (n - 1)))
+        region "$col" $((col + step - 1)) "ws $n"
     done
     if [ -n "$win_title" ]; then
         mq t "$win_title" $((W - 6)) 0
@@ -366,13 +367,15 @@ render() {
         if [ -n "$m_artist" ]; then mq t "$m_artist" "$IW" 3; L "  ${O}${t}${X}"; fi
         if [ -n "$m_album" ];  then fit t "$m_album" "$IW";   L "  ${M}${t}${X}"; fi
 
+        local pos=$m_pos tp tl
+        [ "$m_status" = Playing ] && [ -n "$m_haspos" ] && pos=$((m_pos + now_us - m_at))
         if ((m_len > 0)); then
-            local pos=$m_pos tp tl pw fill rest c1
-            [ "$m_status" = Playing ] && pos=$((m_pos + now_us - m_at))
+            local pw fill rest c1
             ((pos > m_len)) && pos=$m_len; ((pos < 0)) && pos=0
-            tm tp "$pos"; tm tl "$m_len"
+            if [ -n "$m_haspos" ]; then tm tp "$pos"; else tp="-:--"; fi
+            tm tl "$m_len"
             pw=$((IW - ${#tp} - ${#tl} - 2))
-            if ((pw >= 4)); then
+            if ((pw >= 3)); then
                 local done_=$((pos * (pw - 1) / m_len))
                 rep fill "━" "$done_"
                 rep rest "─" $((pw - 1 - done_))
@@ -382,6 +385,13 @@ render() {
             else
                 L "  ${M}${tp} / ${tl}${X}"
             fi
+        elif [ -n "$m_haspos" ] && ((m_pos > 0)); then
+            tm tp "$pos"
+            L "  ${M}${tp} ${O}●${M} live${X}"
+        else
+            if ((W < 30)); then t="no progress info"; else t="no progress from ${pname}"; fi
+            fit t "$t" "$IW"
+            L "  ${M}${t}${X}"
         fi
 
         local pp=$I_PLAY
@@ -389,20 +399,26 @@ render() {
         L "  ${O}[${X} ${T}${I_PREV}${X} ${O}]${X} ${O}[${X} ${T}${BD}${pp}${X} ${O}]${X} ${O}[${X} ${T}${I_NEXT}${X} ${O}]${X}"
         region 3 7 prev; region 9 13 toggle; region 15 19 next
 
-        if [ -n "$m_shuf" ] || [ -n "$m_loop" ]; then
-            local sc=$M lc=$M li=$I_LOOP ll="repeat" line="  " p1=3
-            [ "$m_shuf" = On ] && sc=$O
-            case "$m_loop" in
-                Playlist) lc=$O; ll="repeat all" ;;
-                Track)    lc=$O; li=$I_LOOP1; ll="repeat one" ;;
-            esac
-            if [ -n "$m_shuf" ]; then
-                line+="${sc}${I_SHUF} shuffle${X}  "
-            fi
-            if [ -n "$m_loop" ]; then line+="${lc}${li} ${ll}${X}"; fi
+        local narrow=""
+        ((W < 26)) && narrow=1
+        local sl="shuffle" ll="repeat" li=$I_LOOP sc=$M lc=$M line="  " p1=3 p2
+        [ -n "$narrow" ] && { sl="shuf"; ll="rep"; }
+        [ "$m_shuf" = On ] && sc=$O
+        case "$m_loop" in
+            Playlist) lc=$O; [ -n "$narrow" ] && ll="all" || ll="repeat all" ;;
+            Track)    lc=$O; li=$I_LOOP1; [ -n "$narrow" ] && ll="one" || ll="repeat one" ;;
+        esac
+        if [ -z "$m_shuf" ] && [ -z "$m_loop" ]; then
+            if [ -n "$narrow" ]; then t="shuf/rep: n/a"; else t="shuffle/repeat: n/a"; fi
+            fit t "$t" "$IW"
+            L "  ${M}${t}${X}"
+        else
+            [ -n "$m_shuf" ] && line+="${sc}${I_SHUF} ${sl}${X}  " || line+="${M}${I_SHUF} ${sl}${X}  "
+            [ -n "$m_loop" ] && line+="${lc}${li} ${ll}${X}" || line+="${M}${li} ${ll}${X}"
             L "$line"
-            if [ -n "$m_shuf" ]; then region 3 11 shuffle; p1=14; fi
-            [ -n "$m_loop" ] && region "$p1" $((p1 + 1 + ${#ll})) loop
+            p2=$((p1 + 2 + ${#sl} + 2))
+            [ -n "$m_shuf" ] && region "$p1" $((p1 + 1 + ${#sl})) shuffle
+            [ -n "$m_loop" ] && region "$p2" $((p2 + 1 + ${#ll})) loop
         fi
     fi
     L ""
