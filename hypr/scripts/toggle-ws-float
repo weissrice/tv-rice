@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+ws=$(hyprctl activeworkspace -j | jq '.id')
+wins=$(hyprctl clients -j | jq -c "[.[] | select(.workspace.id == $ws)]")
+
+if echo "$wins" | jq -e 'any(.[]; .floating == false)' >/dev/null; then
+    # Float each window, keeping its exact tiled position and size
+    echo "$wins" | jq -r '.[] | select(.floating == false) | "\(.address) \(.at[0]) \(.at[1]) \(.size[0]) \(.size[1])"' |
+    while read -r addr x y w h; do
+        hyprctl dispatch "hl.dsp.window.float({ action = \"set\", window = \"address:$addr\" })"
+        hyprctl dispatch "hl.dsp.window.resize({ window = \"address:$addr\", x = $w, y = $h })"
+        hyprctl dispatch "hl.dsp.window.move({ window = \"address:$addr\", x = $x, y = $y })"
+    done
+else
+    # Tile everything back
+    echo "$wins" | jq -r '.[].address' | while read -r addr; do
+        hyprctl dispatch "hl.dsp.window.float({ action = \"unset\", window = \"address:$addr\" })"
+    done
+fi

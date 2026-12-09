@@ -1,0 +1,43 @@
+TV rice keybinds (same keys as Serpantinum). Press q to close this.
+
+Windows
+  SUPER + Left/Right/Up/Down         focus
+  SUPER + CTRL + arrows              move window (joins/leaves groups)
+  SUPER + SHIFT + arrows             resize
+  SUPER + mouse drag / right-drag    move / resize
+  SUPER + SHIFT + F                  toggle floating
+  SUPER + ALT + F                    float or tile the whole workspace
+  SUPER + T                          toggle group (tabs)
+  ALT + Tab / ALT + SHIFT + Tab      cycle tabs
+  ALT + F4                           close window
+
+Workspaces
+  SUPER + 1..0                       go to workspace (0 = 10)
+  SUPER + SHIFT + 1..0               move window there
+  3-finger swipe                     switch workspace
+
+Apps
+  SUPER + Return                     terminal
+  SUPER + F                          Firefox
+  SUPER + E                          Dolphin
+  SUPER + D                          launcher
+  SUPER + C                          clipboard history (needs cliphist)
+  SUPER + B                          system monitor (btop)
+  SUPER + N                          network (nmtui)
+  SUPER + V                          volume (pavucontrol)
+
+TV rice
+  SUPER + S                          settings and updates (press again to close)
+  SUPER + R                          reload config and panel
+  SUPER + SHIFT + E                  log out of Hyprland
+  SUPER + H                          this guide
+  SUPER + L                          lock
+  SUPER + SPACE                      play / pause
+
+Screenshots
+  Print                              region
+  SHIFT + Print                      region, then edit
+  SUPER + Print                      full screen
+  SUPER + SHIFT + Print              full screen, then edit
+
+Not available in the TV rice (Serpantinum widgets): SUPER + Q (music), SUPER + W (wallpaper)

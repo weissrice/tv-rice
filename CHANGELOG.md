@@ -1,0 +1,32 @@
+# Changelog
+
+## 1.1.3
+- Fix: apps were too big because the display scale was left on auto. It now defaults to 1
+  (same as Serpantinum) and can be changed in settings (0 = Display scale).
+- Set the usual Wayland session variables, matching Serpantinum.
+
+## 1.1.2
+- Fix: the settings screen froze after "apply changes now" (q stopped working).
+- Fix: the battery row was too wide for small panels and wrapped onto a new line.
+- Fix: rollback could pick the wrong backup, and cleanup could delete the newest one.
+- Fix: rollback now skips backups of the version you're already on.
+- Fix: out-of-range settings (e.g. font size 0) could stop the panel from starting.
+- Fix: release.sh failed on the first push to a new repo.
+- Settings and the key guide open as small floating windows; SUPER+S toggles settings.
+- Volume rounds correctly; battery shows + when charging, = when full.
+- Reinstalling keeps old installs in the updater's backups (usable for rollback).
+
+## 1.1.1
+- Fix: applying settings no longer opens a second panel next to the old one.
+- Added SUPER+SHIFT+E to log out of Hyprland.
+
+## 1.1.0
+- Smaller UI: narrower panel and smaller font by default, with size presets.
+- Settings screen (SUPER+S): size, gaps, border, rounding, colors, GitHub repo.
+- Keybinds now match Serpantinum (SUPER+H lists them); Serpantinum widget keys map to native tools.
+- Carried over Serpantinum's input, snapping, groups (tabs), drag-swap and workspace-float behavior.
+- Safe GitHub updater: tagged releases only, checked before install, backups, rollback.
+- Your settings.conf and user.lua are never overwritten by updates.
+
+## 1.0.0
+- First release: left control panel, framed desktop, Hyprland Lua config.

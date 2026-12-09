@@ -1,0 +1,6 @@
+-- Your own binds and tweaks. This file is yours: updates never overwrite it.
+-- It runs after the main config. The table TV gives you:
+--   TV.dir  = config folder, TV.mod = "SUPER"
+--
+-- Example:
+-- hl.bind(TV.mod .. " + T", hl.dsp.exec_cmd("kitty"))

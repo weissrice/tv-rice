@@ -1,0 +1,114 @@
+-- Portable Hyprland "TV" rice (Lua config, Hyprland 0.55+).
+-- Left = control panel (kitty layer-shell panel). Right = the framed desktop.
+-- Settings live in settings.conf (edit them with SUPER+S). Your own binds go in user.lua.
+
+local home = os.getenv("HOME")
+local dir = (os.getenv("XDG_CONFIG_HOME") or (home .. "/.config")) .. "/hypr-tv"
+
+-- Settings (key=value lines in settings.conf), with safe defaults.
+local S = {
+    panel_cols = "30", panel_font = "9", gaps_out = "6", border_size = "2",
+    rounding = "0", accent = "f26b3a", frame = "8a5a44", repo = "", auto_check = "yes",
+    scale = "1",
+}
+local sf = io.open(dir .. "/settings.conf", "r")
+if sf then
+    for line in sf:lines() do
+        local k, v = line:match("^([%w_]+)=(.*)$")
+        if k then S[k] = v end
+    end
+    sf:close()
+end
+local function num(k, lo, hi, d)
+    local n = tonumber(S[k])
+    if n and n >= lo and n <= hi then return n end
+    return d
+end
+local function hex(k, d)
+    local v = S[k]
+    if v and v:match("^%x%x%x%x%x%x$") then return v end
+    return d
+end
+
+-- Shared with keybinds.lua and user.lua
+TV = { dir = dir, mod = "SUPER", S = S }
+
+-- Display scale: 1 by default (same as Serpantinum). "auto" lets Hyprland pick,
+-- which on many laptops makes every app bigger.
+local scale = "auto"
+if S.scale ~= "auto" then scale = num("scale", 0.5, 3, 1) end
+hl.monitor({ output = "", mode = "preferred", position = "auto", scale = scale })
+
+hl.env("XCURSOR_SIZE", "24")
+hl.env("HYPRCURSOR_SIZE", "24")
+hl.env("XDG_CURRENT_DESKTOP", "Hyprland")
+hl.env("XDG_SESSION_TYPE", "wayland")
+hl.env("XDG_SESSION_DESKTOP", "Hyprland")
+hl.env("NIXOS_OZONE_WL", "1")
+
+hl.on("hyprland.start", function()
+    hl.exec_cmd(dir .. "/tvpanel-start.sh")
+    hl.exec_cmd("mako -c " .. dir .. "/mako.conf")
+    hl.exec_cmd("command -v cliphist >/dev/null && wl-paste --watch cliphist store")
+    if S.auto_check == "yes" and S.repo ~= "" then
+        hl.exec_cmd(dir .. "/tvupdate.sh check quiet")
+    end
+end)
+
+hl.config({
+    general = {
+        gaps_in = 0,
+        gaps_out = num("gaps_out", 0, 40, 6),
+        border_size = num("border_size", 0, 9, 2),
+        col = {
+            active_border   = "rgba(" .. hex("accent", "f26b3a") .. "ff)",
+            inactive_border = "rgba(" .. hex("frame", "8a5a44") .. "ff)",
+        },
+        layout = "dwindle",
+    },
+    decoration = {
+        rounding = num("rounding", 0, 30, 0),
+        active_opacity = 1.0,
+        inactive_opacity = 1.0,
+        shadow = { enabled = false },
+        blur   = { enabled = false },
+    },
+    animations = { enabled = true },
+    dwindle = { preserve_split = true },
+    misc = {
+        disable_hyprland_logo = true,
+        disable_splash_rendering = true,
+        force_default_wallpaper = 0,
+        background_color = 0xff0e0b09,
+    },
+    input = {
+        kb_layout = "us",
+        kb_options = "grp:alt_shift_toggle",
+        follow_mouse = 1,
+        accel_profile = "flat",
+        touchpad = { natural_scroll = true, disable_while_typing = false },
+    },
+})
+
+-- Behavior carried over from Serpantinum. In separate pcalls so an option that a
+-- given Hyprland version doesn't know can't break the rest of the config.
+pcall(hl.config, { dwindle = { precise_mouse_move = true, smart_split = true } })
+pcall(hl.config, { general = {
+    snap = { enabled = true, respect_gaps = true, window_gap = 30, monitor_gap = 30 },
+    resize_on_border = true,
+    extend_border_grab_area = 30,
+} })
+pcall(hl.config, { misc = { focus_on_activate = true } })
+
+hl.curve("smooth", { type = "bezier", points = { {0.25, 0.1}, {0.25, 1} } })
+hl.animation({ leaf = "global",     enabled = true, speed = 3, bezier = "smooth" })
+hl.animation({ leaf = "windows",    enabled = true, speed = 3, bezier = "smooth", style = "popin 95%" })
+hl.animation({ leaf = "workspaces", enabled = true, speed = 3, bezier = "smooth", style = "fade" })
+
+-- Keybinds (shipped, replaced by updates), then your own (never replaced).
+pcall(dofile, dir .. "/keybinds.lua")
+local uf = io.open(dir .. "/user.lua", "r")
+if uf then
+    uf:close()
+    pcall(dofile, dir .. "/user.lua")
+end

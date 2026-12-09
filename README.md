@@ -1,0 +1,77 @@
+# Portable Hyprland "TV" rice
+
+Left side: a live control panel (clock, workspaces, CPU/RAM/volume/battery, CPU sparkline,
+now playing, keys). Right side: the desktop, framed like a TV screen.
+Keybinds match the Serpantinum setup (press SUPER+H for the full list).
+
+## Install
+
+```sh
+./install.sh
+```
+
+This installs to `~/.config/hypr-tv` only and never touches your existing Hyprland config.
+Try it from a TTY with `start-hyprland -- --config ~/.config/hypr-tv/hyprland.lua`.
+
+## Files
+
+| File | Purpose | Replaced by updates? |
+| --- | --- | --- |
+| `hyprland.lua` | main config | yes |
+| `keybinds.lua` | keybinds (match Serpantinum) | yes |
+| `tvpanel.sh`, `tvpanel-start.sh` | the left panel | yes |
+| `tvsettings.sh`, `tvupdate.sh` | settings screen and updater | yes |
+| `settings.conf` | your settings | **never** |
+| `user.lua` | your own binds and tweaks | **never** |
+
+## Settings (SUPER+S)
+
+Panel width and font size (with compact / normal / large presets), window gap, border size,
+corner rounding, accent and frame colors, and your GitHub repo. Press `a` to apply, or `q` to
+apply and quit. The same values live in `settings.conf` if you prefer to edit it by hand.
+
+## Updates from GitHub
+
+1. Create an empty GitHub repo, then from this folder:
+
+   ```sh
+   git init -b main
+   git remote add origin https://github.com/OWNER/NAME.git
+   ./release.sh
+   ```
+
+   `release.sh` commits, pushes, and tags the version in `hypr/VERSION`.
+2. In SUPER+S, set the repo as `owner/name`, then open Updates (`9`) and check (`c`).
+
+To ship an update: change the files, bump `hypr/VERSION` (for example to `1.2.0`), add a note
+to `CHANGELOG.md`, then run `./release.sh`. It commits, tags `v1.2.0`, and pushes.
+
+How the updater keeps you safe:
+
+- It only touches `~/.config/hypr-tv`, never `~/.config/hypr`.
+- It only installs tagged releases (`vX.Y.Z`), never raw branch commits.
+- It checks the download (required files present, scripts parse, tag matches `VERSION`) and asks
+  before installing.
+- It backs up the current version first, keeps the last 5, and can roll back.
+- It carries over `settings.conf` and `user.lua`.
+- If Hyprland reports config errors after an update, it offers to roll back.
+- Updates run scripts from the repo, so only point it at a repo you control.
+
+## Customizing
+
+- Colors: SUPER+S, or the `accent` / `frame` lines in `settings.conf`. The panel's other
+  colors are at the top of `tvpanel.sh`.
+- Binds: add them to `user.lua`. To change a shipped bind, `hl.unbind("SUPER + X")` first.
+- Panel contents: edit `tvpanel.sh`.
+
+## Requirements
+
+Hyprland 0.55+ (Lua config), kitty (recent enough for `kitten panel`), jq, git, playerctl,
+wpctl (PipeWire), brightnessctl, grim, slurp, wl-clipboard. Optional: swappy, cliphist,
+pavucontrol, btop. Missing pieces are skipped, not fatal.
+
+## Troubleshooting
+
+- No panel: run `kitten panel --help`. If it errors, update kitty.
+- Panel overlaps windows: check `kitten panel --help` for the exclusive-zone options on your
+  kitty version and adjust `tvpanel-start.sh`.

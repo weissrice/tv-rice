@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# SUPER+drag a floating window and release it over another floating window on the
+# same workspace: the two swap position and size. Tiled windows are left alone.
+#   drag-swap start   (on SUPER+LMB press)   record the window being dragged
+#   drag-swap end     (on SUPER+LMB release) swap with the window under the cursor
+
+[ -n "$XDG_RUNTIME_DIR" ] || exit 0
+state="$XDG_RUNTIME_DIR/drag-swap"
+
+place() { # address x y w h
+    hyprctl dispatch "hl.dsp.window.resize({ window = \"address:$1\", x = $4, y = $5 })"
+    hyprctl dispatch "hl.dsp.window.move({ window = \"address:$1\", x = $2, y = $3 })"
+}
+
+# Windows under the cursor on a visible workspace, topmost first.
+# hyprctl clients lists windows in stacking order (bottom first, raised = last), but
+# Hyprland draws an open special workspace above normal ones, and floating windows
+# above tiled ones, so rank by those layers first, then by stacking position.
+windows_at_cursor() {
+    local cx cy visible_ws
+    read -r cx cy < <(hyprctl cursorpos -j | jq -r '"\(.x) \(.y)"')
+    visible_ws=$(hyprctl monitors -j | jq -c '[.[] | .activeWorkspace.id, (.specialWorkspace.id // empty)]')
+    hyprctl clients -j | jq -c --argjson cx "$cx" --argjson cy "$cy" --argjson vis "$visible_ws" '
+      [ to_entries[]
+        | .value + {stack: .key}
+        | select(.mapped and (.hidden | not)
+            and (.pinned or (.workspace.id as $w | $vis | index($w) != null))
+            and $cx >= .at[0] and $cx < .at[0] + .size[0]
+            and $cy >= .at[1] and $cy < .at[1] + .size[1]) ]
+      | sort_by([(.workspace.id < 0), (.floating or .pinned), .stack]) | reverse
+      | .[] | {address, floating, ws: .workspace.id, x: .at[0], y: .at[1], w: .size[0], h: .size[1]}'
+}
+
+case "$1" in
+start)
+    rm -f "$state"
+    # The topmost window under the cursor is the one SUPER+drag grabs; only track floating ones
+    win=$(windows_at_cursor | head -n1)
+    [ -n "$win" ] && [ "$(jq '.floating' <<<"$win")" = "true" ] || exit 0
+    printf '%s\n' "$win" > "$state"
+    ;;
+end)
+    [ -f "$state" ] || exit 0
+    start=$(cat "$state"); rm -f "$state"
+    addr=$(jq -r '.address' <<<"$start")
+    ws=$(jq '.ws' <<<"$start")
+    # Topmost other floating window on the same workspace under the cursor
+    target=$(windows_at_cursor | jq -c --arg a "$addr" --argjson ws "$ws" \
+      'select(.address != $a and .floating and .ws == $ws)' | head -n1)
+    [ -n "$target" ] || exit 0
+    read -r taddr tx ty tw th < <(jq -r '"\(.address) \(.x) \(.y) \(.w) \(.h)"' <<<"$target")
+    read -r sx sy sw sh < <(jq -r '"\(.x) \(.y) \(.w) \(.h)"' <<<"$start")
+    place "$addr" "$tx" "$ty" "$tw" "$th"     # dragged window takes the target's spot
+    place "$taddr" "$sx" "$sy" "$sw" "$sh"    # target takes the dragged window's old spot
+    ;;
+esac
