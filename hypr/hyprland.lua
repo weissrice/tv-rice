@@ -108,9 +108,20 @@ if S.oled == "yes" then
 end
 
 -- The rice's own tool windows float in the middle of the screen instead of tiling.
-pcall(hl.window_rule, { name = "tv-small", match = { class = "^(tvsettings|tvguide)$" },
+-- Any error here is written to ~/.cache/hypr-tv/lua-errors.log (pcall hides it otherwise).
+local function try(what, f, ...)
+    local ok, err = pcall(f, ...)
+    if not ok then
+        local cache = (os.getenv("XDG_CACHE_HOME") or (home .. "/.cache")) .. "/hypr-tv"
+        os.execute("mkdir -p '" .. cache .. "'")
+        local lf = io.open(cache .. "/lua-errors.log", "a")
+        if lf then lf:write(os.date("%F %T ") .. what .. ": " .. tostring(err) .. "\n"); lf:close() end
+    end
+    return ok
+end
+try("window rule tv-small", hl.window_rule, { name = "tv-small", match = { class = "^(tvsettings|tvguide)$" },
     float = true, center = true, size = { 780, 560 } })
-pcall(hl.window_rule, { name = "tv-tools", match = { class = "^(tvsystem|tvnet)$" },
+try("window rule tv-tools", hl.window_rule, { name = "tv-tools", match = { class = "^(tvsystem|tvnet)$" },
     float = true, center = true, size = { 1000, 650 } })
 
 hl.curve("smooth", { type = "bezier", points = { {0.25, 0.1}, {0.25, 1} } })

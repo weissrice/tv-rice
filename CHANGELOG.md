@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.1
+- Floating tool windows: wait until the window is on screen before floating it, check that
+  it worked, and retry another way if not.
+- Troubleshooting logs: ~/.cache/hypr-tv/tvfloat.log (each floating window) and
+  ~/.cache/hypr-tv/lua-errors.log (config parts Hyprland rejected).
+
 ## 1.5.0
 - Live equalizer next to "Now playing" (needs cava). Runs only while something is playing,
   updates ~15 times a second by redrawing just its own cells (about 2% of one CPU core).

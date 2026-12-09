@@ -3,23 +3,33 @@
 # Usage: tvfloat.sh <class> <width> <height> <command...>
 # The command must give its window that class (e.g. kitty --class <class>).
 #
-# Uses the same hyprctl dispatch calls as the SUPER+ALT+F script, so it works even
-# where the window rule in hyprland.lua doesn't. Sizes are logical pixels.
+# Uses the same hyprctl dispatch calls as the SUPER+ALT+F script. Sizes are logical
+# pixels. Each run is logged to ~/.cache/hypr-tv/tvfloat.log for troubleshooting.
 cls=$1 w=$2 h=$3
 shift 3
+log="${XDG_CACHE_HOME:-$HOME/.cache}/hypr-tv/tvfloat.log"
+mkdir -p "$(dirname "$log")"
+exec 2>>"$log"
+say() { printf '%s %s\n' "$(date +%T.%N | cut -c1-12)" "$*" >>"$log"; }
+say "---- open $cls ${w}x$h: $*"
+
 setsid -f "$@" </dev/null >/dev/null 2>&1
 
-command -v hyprctl >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 || exit 0
+command -v hyprctl >/dev/null 2>&1 || { say "no hyprctl"; exit 0; }
+command -v jq >/dev/null 2>&1 || { say "no jq"; exit 0; }
 
-# Wait up to 3 s for the new window.
+# Wait up to 4 s for the new window to be mapped (actually on screen). A float
+# command sent before that can be ignored.
 addr=""
-for _ in $(seq 30); do
+for _ in $(seq 40); do
     addr=$(hyprctl clients -j 2>/dev/null | jq -r --arg c "$cls" \
-        '[.[] | select(.class == $c or .initialClass == $c)] | sort_by(.focusHistoryID) | .[0].address // empty')
+        '[.[] | select((.class == $c or .initialClass == $c) and (.mapped != false))] | sort_by(.focusHistoryID) | .[0].address // empty')
     [ -n "$addr" ] && break
     sleep 0.1
 done
-[ -n "$addr" ] || exit 0
+[ -n "$addr" ] || { say "window never appeared"; exit 0; }
+say "window $addr"
+sleep 0.15
 
 # Center in the usable area of the focused monitor (leaving out the panel).
 read -r mx my mw mh rl rt rr rb < <(hyprctl monitors -j 2>/dev/null | jq -r '
@@ -32,6 +42,27 @@ uw=$((mw - rl - rr)); uh=$((mh - rt - rb))
 x=$((mx + rl + (uw - w) / 2))
 y=$((my + rt + (uh - h) / 2))
 
-hyprctl dispatch "hl.dsp.window.float({ action = \"set\", window = \"address:$addr\" })" >/dev/null 2>&1
-hyprctl dispatch "hl.dsp.window.resize({ window = \"address:$addr\", x = $w, y = $h })" >/dev/null 2>&1
-hyprctl dispatch "hl.dsp.window.move({ window = \"address:$addr\", x = $x, y = $y })" >/dev/null 2>&1
+d() { local r; r=$(hyprctl dispatch "$1" 2>&1); say "dispatch $1 -> $r"; }
+is_floating() {
+    [ "$(hyprctl clients -j 2>/dev/null | jq -r --arg a "$addr" '.[] | select(.address == $a) | .floating')" = true ]
+}
+
+for attempt in 1 2 3; do
+    d "hl.dsp.window.float({ action = \"set\", window = \"address:$addr\" })"
+    sleep 0.1
+    is_floating && break
+    say "not floating yet (attempt $attempt)"
+    # Fall back to focusing it and toggling, like the plain toggle command.
+    d "hl.dsp.focus({ window = \"address:$addr\" })"
+    d 'hl.dsp.window.float({ action = "set" })'
+    sleep 0.2
+    is_floating && break
+done
+
+if is_floating; then
+    d "hl.dsp.window.resize({ window = \"address:$addr\", x = $w, y = $h })"
+    d "hl.dsp.window.move({ window = \"address:$addr\", x = $x, y = $y })"
+    say "done: floating ${w}x$h at $x,$y"
+else
+    say "FAILED: window is still tiled"
+fi
