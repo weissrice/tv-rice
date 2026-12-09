@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.5.4
+- Removed an outdated option name that Hyprland 0.57 reports as a config error.
+
 ## 1.5.3
 - New windows no longer open fullscreen: maximize requests from apps are ignored, and a new
   window ends an existing fullscreen instead of taking it over. This also lets the floating

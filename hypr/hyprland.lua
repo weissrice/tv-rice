@@ -121,12 +121,10 @@ local function try(what, f, ...)
 end
 -- Apps asking to be maximized (Hyprland treats that as fullscreen) made every NEW window
 -- open fullscreen too. Ignore maximize requests, and when a window opens while another is
--- fullscreen, end that fullscreen instead of taking it over. Both option names are tried
--- because they differ between Hyprland versions; rejected ones go to lua-errors.log.
+-- fullscreen, end that fullscreen instead of taking it over.
 try("ignore maximize requests", hl.window_rule, { name = "tv-no-maximize", match = { class = ".*" },
     suppress_event = "maximize" })
 try("misc.on_focus_under_fullscreen", hl.config, { misc = { on_focus_under_fullscreen = 2 } })
-try("misc.new_window_takes_over_fullscreen", hl.config, { misc = { new_window_takes_over_fullscreen = 2 } })
 
 try("window rule tv-small", hl.window_rule, { name = "tv-small", match = { class = "^(tvsettings|tvguide)$" },
     float = true, center = true, size = { 780, 560 } })
