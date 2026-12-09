@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.3
+- New windows no longer open fullscreen: maximize requests from apps are ignored, and a new
+  window ends an existing fullscreen instead of taking it over. This also lets the floating
+  window rule for settings work at open, with no jumping.
+- The float launcher does nothing if the window already floats, and takes fewer steps otherwise.
+
 ## 1.5.2
 - Settings window: new windows were opening fullscreen, and Hyprland refuses to float or
   resize a fullscreen window. The launcher now leaves fullscreen first.

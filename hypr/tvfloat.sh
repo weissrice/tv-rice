@@ -51,11 +51,17 @@ is_floating() {
     [ "$(hyprctl clients -j 2>/dev/null | jq -r --arg a "$addr" '.[] | select(.address == $a) | .floating')" = true ]
 }
 
+is_fullscreen_quick() { is_fullscreen; }
 is_fullscreen() {
     local f
     f=$(hyprctl clients -j 2>/dev/null | jq -r --arg a "$addr" '.[] | select(.address == $a) | (.fullscreen // 0)')
     [ -n "$f" ] && [ "$f" != 0 ] && [ "$f" != false ]
 }
+if is_floating && ! is_fullscreen_quick; then
+    say "already floating (window rule worked)"
+    exit 0
+fi
+
 # New windows can open fullscreen/maximized; Hyprland refuses to float, resize or move
 # those ("Window is fullscreen"), so take it out of that state first.
 if is_fullscreen; then
@@ -68,14 +74,14 @@ if is_fullscreen; then
 fi
 
 for attempt in 1 2 3; do
-    d "hl.dsp.window.float({ action = \"set\", window = \"address:$addr\" })"
+    # Focus it, then float the focused window (the form that works on every setup).
+    d "hl.dsp.focus({ window = \"address:$addr\" })"
+    d 'hl.dsp.window.float({ action = "set" })'
     sleep 0.1
     is_floating && break
     say "not floating yet (attempt $attempt)"
-    # Fall back to focusing it and toggling, like the plain toggle command.
-    d "hl.dsp.focus({ window = \"address:$addr\" })"
-    d 'hl.dsp.window.float({ action = "set" })'
-    sleep 0.2
+    d "hl.dsp.window.float({ action = \"set\", window = \"address:$addr\" })"
+    sleep 0.15
     is_floating && break
 done
 
