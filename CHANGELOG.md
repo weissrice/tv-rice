@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.13.0
+- Colors from the wallpaper, like Serpantinum: every time the wallpaper changes, the rice makes
+  a palette from it (with matugen when installed, the same tool Serpantinum uses; otherwise a
+  built-in one) and uses it everywhere: accent and window borders, the panel and popups, kitty,
+  notifications, lock screen, menus.
+- Apps follow too: GTK apps, Qt apps (qt6ct / qt5ct) and KDE apps like Dolphin.
+  These settings are shared with your other setups, so the TV rice saves the originals first
+  and puts them back when the TV session ends (log out, SUPER+SHIFT+E, or Hyprland exiting).
+  It only puts back what nothing else changed in the meantime.
+- Settings → Appearance: "Colors from wallpaper", "Theme apps too", "Put back app colors now".
+  Picking a color preset or typing an accent turns "colors from wallpaper" off.
+
+## 1.12.2
+- Fixed unreadable file names in Dolphin and other KDE/Qt apps (dark text on a dark
+  background). The TV session now loads your own ~/.config/uwsm/env (the environment your
+  other session uses: Qt theme, cursor theme, ...), only reading it. Without that file it uses
+  qt6ct for Qt apps when it's installed. Log out and back in for it to take effect.
+
+## 1.12.1
+- Fixed the wallpaper picker turning into a mess of wrapped names and old frames: kitten
+  could switch line wrapping back on, and leftovers scrolled into the terminal's history.
+  The picker now measures the window first and never wraps lines.
+- All the rice's popups (picker, settings, tools, remote, TV guide) now run on the terminal's
+  alternate screen, so they have no scrollback to scroll into.
+
 ## 1.12.0
 - Wallpapers show the whole picture by default ("Wallpaper fit: fit"), beside the panel,
   with a dimmed blurred copy of the picture in any leftover space. Nothing is cut off.

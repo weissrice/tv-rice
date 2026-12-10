@@ -12,20 +12,21 @@
 #   ui_run <title> <command...> -> runs it in this window, shows its output, waits for OK
 
 UO=$(rgb "$(get accent)")
-UT=$'\e[38;2;217;205;189m'; UM=$'\e[38;2;122;106;92m'; UG=$'\e[38;2;106;153;85m'; UR=$'\e[38;2;224;90;90m'
-UD=$'\e[38;2;70;60;52m'; UB=$'\e[1m'; UX=$'\e[0m'; USEL=$'\e[48;2;34;26;22m'
+UT=$(rgb "$(pcolor on_surface d9cdbd)"); UM=$(rgb "$(pcolor outline 7a6a5c)"); UG=$'\e[38;2;106;153;85m'; UR=$'\e[38;2;224;90;90m'
+UD=$(rgb "$(pcolor outline_variant 463c34)"); UB=$'\e[1m'; UX=$'\e[0m'; USEL=$(rgbbg "$(pcolor surface_container_high 221a16)")
 
 ui_init() {
     stty -echo -icanon min 1 time 0 2>/dev/null
-    printf '\e[?25l\e[?7l\e[?1000h\e[?1006h\e[2J'
+    # Alternate screen: no scrollback, so nothing can scroll the view into old leftovers.
+    printf '\e[?1049h\e[?25l\e[?7l\e[?1000h\e[?1006h\e[2J'
     trap ui_done EXIT
 }
 ui_done() {
-    printf '\e[?25h\e[?7h\e[?1000l\e[?1006l\e]22;default\e\\'
+    printf '\e[?25h\e[?7h\e[?1000l\e[?1006l\e]22;default\e\\\e[?1049l'
     stty sane 2>/dev/null
 }
-ui_pause_mouse()  { printf '\e[?1000l\e[?1006l\e[?25h'; stty sane 2>/dev/null; }
-ui_resume_mouse() { stty -echo -icanon min 1 time 0 2>/dev/null; printf '\e[?25l\e[?1000h\e[?1006h\e[2J'; }
+ui_pause_mouse()  { printf '\e[?7h\e[?1000l\e[?1006l\e[?25h'; stty sane 2>/dev/null; }
+ui_resume_mouse() { stty -echo -icanon min 1 time 0 2>/dev/null; printf '\e[?1049h\e[?7l\e[?25l\e[?1000h\e[?1006h\e[2J'; }
 
 ui_size() { read -r UI_ROWS UI_COLS < <(stty size 2>/dev/null || echo "24 80"); }
 

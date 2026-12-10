@@ -6,7 +6,9 @@
 . "$(dirname "$(readlink -f "$0")")/lib.sh"
 RT="${XDG_RUNTIME_DIR:-/tmp}"
 A=$(get accent); F=$(get frame)
-BG=0e0b09; SURF=1a1411; FG=d9cdbd; MUTED=7a6a5c
+# Dark colors: from the wallpaper palette when "colors from wallpaper" is on, else the warm defaults.
+BG=$(pcolor surface 0e0b09); SURF=$(pcolor surface_container 1a1411)
+FG=$(pcolor on_surface d9cdbd); MUTED=$(pcolor outline 7a6a5c)
 
 # lighten <hex> <percent>
 lighten() { printf '%02x%02x%02x' $(( 0x${1:0:2} + (255 - 0x${1:0:2}) * $2 / 100 )) \

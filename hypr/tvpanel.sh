@@ -34,8 +34,8 @@ unset _u _l
 
 # ---------------------------------------------------------------- colors and glyphs
 O=$(rgb "$(get accent)")   # accent
-T=$'\e[38;2;217;205;189m'  # text
-M=$'\e[38;2;122;106;92m'   # muted
+T=$(rgb "$(pcolor on_surface d9cdbd)")   # text
+M=$(rgb "$(pcolor outline 7a6a5c)")      # muted
 G=$'\e[38;2;106;153;85m'   # green
 B=$'\e[38;2;74;111;165m'   # blue
 Y=$'\e[38;2;214;170;80m'   # yellow

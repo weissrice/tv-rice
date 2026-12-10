@@ -96,7 +96,13 @@ B(m .. " + E",      exec("dolphin"))
 B(m .. " + RETURN", exec(dir .. "/tvkitty.sh --mine"))
 
 -- Serpantinum widget keys, mapped to native equivalents
-B(m .. " + SHIFT + E", function() return hl.dsp.exit() end)                                -- log out
+-- log out (first put back the app colors other setups share; the guard does it too)
+B(m .. " + SHIFT + E", function()
+    return function()
+        os.execute(dir .. "/tvapptheme.sh restore >/dev/null 2>&1")
+        hl.dispatch(hl.dsp.exit())
+    end
+end)
 B(m .. " + R", exec('hyprctl reload; setsid -f "' .. dir .. '/tvpanel-start.sh"'))        -- reload
 B(m .. " + D", exec(dir .. "/tvlauncher.sh"))                                               -- launcher (icons + categories)
 B(m .. " + C", exec("pkill wofi || { command -v cliphist >/dev/null && cliphist list | wofi --dmenu | cliphist decode | wl-copy; }")) -- clipboard

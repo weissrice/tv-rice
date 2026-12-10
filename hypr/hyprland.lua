@@ -49,6 +49,35 @@ hl.env("XDG_SESSION_TYPE", "wayland")
 hl.env("XDG_SESSION_DESKTOP", "Hyprland")
 hl.env("NIXOS_OZONE_WL", "1")
 
+-- The environment your other session uses (uwsm's env file: Qt theme, cursor theme, ...),
+-- so apps look the same here. Only read, never changed. Without it, Qt apps get qt6ct when
+-- it's installed; otherwise KDE apps like Dolphin mix a light Qt palette with dark KDE
+-- colors and file names become unreadable.
+local env_set = {}
+local function load_env(path)
+    local f = io.open(path, "r")
+    if not f then return end
+    for line in f:lines() do
+        local k, v = line:match("^%s*export%s+([%w_]+)=(.*)$")
+        if not k then k, v = line:match("^%s*([%w_]+)=(.*)$") end
+        if k and v then
+            v = v:gsub("%s+#.*$", ""):gsub("^%s+", ""):gsub("%s+$", "")
+            v = v:match('^"(.*)"$') or v:match("^'(.*)'$") or v
+            if not v:find("%$") then          -- skip values that need a shell to expand
+                hl.env(k, v)
+                env_set[k] = true
+            end
+        end
+    end
+    f:close()
+end
+load_env((os.getenv("XDG_CONFIG_HOME") or (home .. "/.config")) .. "/uwsm/env")
+load_env((os.getenv("XDG_CONFIG_HOME") or (home .. "/.config")) .. "/uwsm/env-hyprland")
+if not env_set.QT_QPA_PLATFORMTHEME and not os.getenv("QT_QPA_PLATFORMTHEME") then
+    local qt6ct = io.open("/usr/bin/qt6ct", "r")
+    if qt6ct then qt6ct:close(); hl.env("QT_QPA_PLATFORMTHEME", "qt6ct") end
+end
+
 hl.on("hyprland.start", function()
     hl.exec_cmd(dir .. "/tvpanel-start.sh")
     -- Matching colors first (kitty, notifications, lock screen, menus), then notifications.

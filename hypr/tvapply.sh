@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Applies settings that live outside hyprland.lua.
 #   tvapply.sh start   at login: wallpaper, night light
-#   tvapply.sh wallpaper   just (re)start the wallpaper (the SUPER+W picker uses this)
+#   tvapply.sh wallpaper   (re)start the wallpaper and its colors (the SUPER+W picker uses this)
+#   tvapply.sh colors      just redo the colors from the wallpaper
 #   tvapply.sh apply   after changing settings: reload Hyprland, restart the panel too
 . "$(dirname "$(readlink -f "$0")")/lib.sh"
 . "$DIR/wallcompose.sh"
@@ -93,12 +94,44 @@ night_light() {
     fi
 }
 
+# Colors from the wallpaper (like Serpantinum): the rice's accent, kitty, the panel and popups,
+# and (when "theme apps" is on) GTK / Qt / KDE apps. <mode>: "full" = also reload what's running.
+wall_colors() {
+    local mode=${1:-full} wp src acc old_acc
+    [ "$(get wall_colors)" != no ] || return 0
+    wp=$(get wallpaper); wp=${wp/#\~/$HOME}
+    [ -f "$wp" ] || return 0
+    src=$(sed -n 's/^source //p' "${XDG_CACHE_HOME:-$HOME/.cache}/hypr-tv/palette" 2>/dev/null)
+    if [ "$src" != "$(stat -c %Y "$wp") $wp" ]; then
+        "$DIR/tvpalette.sh" "$wp" || return 0
+    fi
+    acc=$(pcolor primary "")
+    old_acc=$(get accent)
+    if [[ $acc =~ ^[0-9a-f]{6}$ ]]; then
+        put accent "$acc"
+        put frame "$(printf '%02x%02x%02x' $((0x${acc:0:2} * 55 / 100)) $((0x${acc:2:2} * 55 / 100)) $((0x${acc:4:2} * 55 / 100)))"
+    fi
+    if [ "$(get app_theme)" != no ]; then "$DIR/tvapptheme.sh" apply; else "$DIR/tvapptheme.sh" restore; fi
+    "$DIR/tvtheme.sh" all
+    [ "$mode" = full ] || [ "$acc" != "$old_acc" ] || return 0
+    makoctl reload
+    pkill -USR1 -x kitty; pkill -USR1 -x .kitty-wrapped   # open kitty windows reload their colors
+    hyprctl reload                                       # window borders
+    setsid -f "$DIR/tvpanel-start.sh"
+}
+
 case "${1:-}" in
     start)
         wallpaper
-        night_light ;;
+        wall_colors login       # at login: only reloads things when the colors changed
+        night_light
+        # Put the shared app settings back when this session ends (they're also used by other setups).
+        setsid -f "$DIR/tvapptheme.sh" guard ;;
     wallpaper)
-        wallpaper ;;
+        wallpaper
+        wall_colors full ;;
+    colors)
+        wall_colors full ;;
     apply)
         "$DIR/tvtheme.sh" all
         makoctl reload
@@ -106,5 +139,6 @@ case "${1:-}" in
         setsid -f "$DIR/tvpanel-start.sh"
         sleep 1.5          # let the new panel take its space (its width decides the wallpaper's)
         wallpaper
+        if [ "$(get wall_colors)" = no ]; then "$DIR/tvapptheme.sh" restore; else wall_colors login; fi
         night_light ;;
 esac

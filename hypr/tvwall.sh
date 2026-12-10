@@ -192,7 +192,7 @@ tile() { # tile <index>: picture (or placeholder) + frame
 draw() {
     local n=${#NAMES[@]} i last
     # Clear with ESC[J, not ESC[2J: kitty's full clear also throws away the image data.
-    printf '\e_Ga=d,d=a,q=2\e\\\e[H\e[J'
+    printf '\e_Ga=d,d=a,q=2\e\\\e[?7l\e[H\e[J'     # (no line wrap: long names get cut, never wrap)
     local path=${WD/#$HOME/\~}
     ((${#path} > UI_COLS - 20)) && path="…${path: -$((UI_COLS - 21))}"
     printf ' %s▌ %sWALLPAPER%s  %s%s%s\e[K\n' "$UO" "$UB" "$UX" "$UM" "$path" "$UX"
@@ -377,9 +377,9 @@ tile_at() { # tile_at <x> <y> -> TI index or -1
 
 # ---------------------------------------------------------------- main
 [ -n "$WD" ] || { echo "No folder to browse."; sleep 2; exit 1; }
+cell_px                     # before ui_init: kitten can switch line wrapping back on when it exits
 ui_init
 trap 'printf "\e_Ga=d,d=A,q=2\e\\\\"; [ -n "$gen_pid" ] && kill "$gen_pid" 2>/dev/null; ui_done' EXIT
-cell_px
 layout
 load_dir
 draw

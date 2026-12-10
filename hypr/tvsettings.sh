@@ -32,6 +32,9 @@ ITEMS=(
     "act|wallpick|Choose wallpaper… (SUPER+W)|"
     "text|wallpaper|Wallpaper|.*::path to an image (Tab completes), blank for none"
     "pick|wall_fit|Wallpaper fit|fit,fill,screen"
+    "tog|wall_colors|Colors from wallpaper|"
+    "tog|app_theme|Theme apps too (GTK, Qt, KDE)|"
+    "act|apprestore|Put back app colors now|"
     "act|wpaccent|Accent from wallpaper|"
     "tog|theme_terms|Matching colors in terminals|"
     "cat|screen|Screen|"
@@ -259,7 +262,7 @@ doctor() {
         "cava|cava|equalizer|no" "nwg-drawer|nwg-drawer|app launcher|no" "wf-recorder|wf-recorder|screen recording|no"
         "hyprpicker|hyprpicker|color picker|no" "tesseract|tesseract tesseract-data-eng|text recognition|no"
         "pactl|libpulse|recording audio, remote INPUT|no" "notify-send|libnotify|messages|no"
-        "magick|imagemagick|accent from wallpaper|no" "hyprsunset|hyprsunset|night light|no"
+        "magick|imagemagick|wallpaper fit, thumbnails, colors|no" "matugen|matugen|wallpaper colors like Serpantinum (built-in fallback otherwise)|no" "hyprsunset|hyprsunset|night light|no"
         "nmcli|networkmanager|network row|no" "powerprofilesctl|power-profiles-daemon|power row|no"
         "bluetoothctl|bluez-utils|bluetooth row|no" "checkupdates|pacman-contrib|system updates row|no"
         "qalc|libqalculate|calculator (bc works too)|no" "cliphist|cliphist|clipboard history|no" "btop|btop|system monitor|no"
@@ -298,6 +301,7 @@ activate() { # Enter / click on the selected row
                 if [ "$k" = wallpaper ] && [ -n "$v" ] && [ ! -f "${v/#\~/$HOME}" ]; then msg="no such file: $v"; return; fi
                 cset "$k" "$v"; changed "saved"
                 [ "$k" = accent ] && UO=$(rgb "$v")
+                case "$k" in accent|frame) cset wall_colors no; changed "saved (colors from wallpaper: off)" ;; esac
             else msg="not saved: invalid value"; fi ;;
         act)
             case "$k" in
@@ -314,8 +318,13 @@ activate() { # Enter / click on the selected row
                     ui_choose "Color preset" "${P[@]}" || return
                     local nm a f
                     read -r nm a f <<<"${P[$UI_PICK]}"
-                    cset accent "$a"; cset frame "$f"; UO=$(rgb "$a"); changed "$nm colors" ;;
+                    cset accent "$a"; cset frame "$f"; UO=$(rgb "$a"); cset wall_colors no
+                    changed "$nm colors (colors from wallpaper: off)" ;;
                 wpaccent) accent_from_wallpaper ;;
+                apprestore)
+                    "$DIR/tvapptheme.sh" restore
+                    cset app_theme no
+                    msg="app colors put back (and \"theme apps\" turned off)" ;;
                 wallpick)
                     setsid -f "$DIR/tvfloat.sh" tvwall 1220 780 "$DIR/tvkitty.sh" --class tvwall -o font_size=10 "$DIR/tvwall.sh" </dev/null >/dev/null 2>&1
                     msg="opening the wallpaper picker" ;;
