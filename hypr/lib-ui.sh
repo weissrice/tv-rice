@@ -3,6 +3,7 @@
 #   ui_init / ui_done           set up / restore the terminal (mouse on, cursor hidden)
 #   ui_read_event [timeout]     -> EV = up down left right enter esc backspace char click
 #                                  wheelup wheeldown pgup pgdn home end none other
+#                                  drag release (only with mouse mode 1002 on)
 #                                  (EV_CH for char, EV_X / EV_Y for mouse)
 #   ui_pending                  true if more input is already waiting (to batch fast scrolling)
 #   ui_choose <title> <items>   -> UI_PICK index, or -1
@@ -50,9 +51,9 @@ ui_read_event() {
                         s=""
                         while IFS= read -rsn1 -t 0.05 c; do case "$c" in M|m) break ;; esac; s+=$c; done
                         IFS=';' read -r mb EV_X EV_Y <<<"$s"
-                        if [ "$c" = m ]; then EV=other
+                        if [ "$c" = m ]; then EV=release
                         else
-                            case "$mb" in 0) EV=click ;; 64) EV=wheelup ;; 65) EV=wheeldown ;; *) EV=other ;; esac
+                            case "$mb" in 0) EV=click ;; 32) EV=drag ;; 64) EV=wheelup ;; 65) EV=wheeldown ;; *) EV=other ;; esac
                         fi ;;
                     *) EV=other ;;
                 esac

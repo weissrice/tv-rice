@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.12.0
+- Wallpapers show the whole picture by default ("Wallpaper fit: fit"), beside the panel,
+  with a dimmed blurred copy of the picture in any leftover space. Nothing is cut off.
+- Adjust a wallpaper like on a phone: in the picker (SUPER+W) press e on a picture. You get a
+  preview of your screen (panel included) where you drag the picture around and zoom with the
+  wheel or + / -. w = whole picture, f = fill, c = center, r = forget the framing. Enter saves
+  it and sets the wallpaper. Each picture remembers its own framing (kept in
+  ~/.local/share/hypr-tv, so updates don't touch it).
+
 ## 1.11.0
 - The wallpaper is fitted to the screen area beside the panel instead of the whole monitor,
   so the panel no longer hides part of the picture. The aspect ratio is kept.

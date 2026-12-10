@@ -107,7 +107,7 @@ while :; do
                 read -r ry c1 c2 a <<<"$r"
                 if ((ry == EV_Y && EV_X >= c1 && EV_X <= c2)); then do_act "$a"; break; fi
             done ;;
-        other)
+        other|drag|release)
             # Mouse motion: hand pointer over buttons
             want=default
             for r in "${RG[@]}"; do

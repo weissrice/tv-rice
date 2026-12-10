@@ -3,10 +3,12 @@
 #   arrows / hjkl / mouse   move          Enter / click again   set as wallpaper (or open folder)
 #   Backspace               parent folder r                     random wallpaper from this folder
 #   a                       match the rice colors to the selected picture
+#   e                       adjust: drag / zoom the picture in a preview of the screen, Enter saves
 #   q / Esc                 close
 # Thumbnails are made with ImageMagick in the background and cached in ~/.cache/hypr-tv/thumbs.
 . "$(dirname "$(readlink -f "$0")")/lib.sh"
 . "$DIR/lib-ui.sh"
+. "$DIR/wallcompose.sh"
 export LC_ALL= LC_COLLATE=C
 
 THUMBS="${XDG_CACHE_HOME:-$HOME/.cache}/hypr-tv/thumbs"
@@ -209,7 +211,7 @@ status() {
     if [ -n "$msg" ]; then
         printf '\e[%d;1H\e[K %s%s%s' "$UI_ROWS" "$UO" "$msg" "$UX"
     else
-        printf '\e[%d;1H\e[K %s↑↓←→ move  Enter set  Backspace up  r random  a match colors  q close%s' "$UI_ROWS" "$UM" "$UX"
+        printf '\e[%d;1H\e[K %s↑↓←→ move  Enter set  Backspace up  e adjust  r random  a match colors  q close%s' "$UI_ROWS" "$UM" "$UX"
     fi
 }
 
@@ -244,6 +246,103 @@ match_colors() { # accent + frame from the selected picture, then apply everythi
     UO=$(rgb "$c")
     setsid -f "$DIR/tvapply.sh" apply </dev/null >/dev/null 2>&1
     msg="colors set to #$c"
+}
+
+# ---------------------------------------------------------------- adjust (zoom / drag)
+calc() { awk "BEGIN { $1 }"; }
+
+adjust() { # adjust <index>: Android-style framing of one picture, previewed on the real screen shape
+    local src="$WD/${NAMES[$1]}" tmp mon name MW MH ML f sz sw sh z cx cy zmin
+    wall_im || { msg="adjusting needs imagemagick (sudo pacman -S imagemagick)"; status; return; }
+    sz=$(wall_size "$src") || { msg="can't read that picture"; status; return; }
+    read -r sw sh <<<"$sz"
+    mon=$(wall_monitors 2>/dev/null | awk '$5 == "true" { print; exit }')
+    read -r name MW MH ML f <<<"${mon:-x 1920 1080 0 true}"
+    [[ $MW =~ ^[0-9]+$ ]] || { MW=1920; MH=1080; ML=0; }
+    read -r z cx cy <<<"$(wall_get "$src" "$sw" "$sh" $((MW - ML)) "$MH")"
+    zmin=$(wall_zmin "$sw" "$sh" $((MW - ML)) "$MH")
+    tmp=$(mktemp -d)
+
+    # Preview: the whole monitor, scaled to fit the window (panel strip included, dark).
+    ui_size
+    local PW PH PL PC PR X0 Y0=3
+    read -r PW PH <<<"$(calc "a = ($UI_COLS - 4) * $CW / $MW; b = ($UI_ROWS - 6) * $CH / $MH; p = (a < b) ? a : b;
+        printf \"%d %d\", $MW * p, $MH * p")"
+    PL=$((ML * PW / MW)); PC=$(( (PW + CW / 2) / CW )); PR=$(( (PH + CH / 2) / CH ))
+    X0=$(( (UI_COLS - PC) / 2 + 1 ))
+    printf '\e_Ga=d,d=a,q=2\e\\\e[H\e[J %s▌ %sADJUST%s  %s%s%s\e[K' "$UO" "$UB" "$UX" "$UM" "${NAMES[$1]}" "$UX"
+    printf '\e[%d;%dH%spreparing…%s' $((Y0 + PR / 2)) $((X0 + PC / 2 - 5)) "$UM" "$UX"
+    # A small copy of the picture keeps every redraw quick.
+    "$IM" "${src}[0]" -auto-orient -resize "$((PW * 2))x$((PH * 2))>" "png:$tmp/small.png" 2>/dev/null
+    read -r sw sh <<<"$(wall_size "$tmp/small.png")"
+    wall_bg "$tmp/small.png" "$PW" "$PH" "$PL" "$tmp/bg.png" 2>/dev/null
+    printf '\e[?1002h'                     # report mouse movement while a button is held
+    local lx="" ly="" g SWp SHp n=0 dirty=1 key
+    while :; do
+        if ((dirty)); then
+            dirty=0
+            g=$(wall_geom "$sw" "$sh" $((PW - PL)) "$PH" "$z" "$cx" "$cy")
+            read -r SWp SHp _ _ cx cy <<<"$g"
+            n=$((n + 1))
+            wall_place "$tmp/bg.png" "$tmp/small.png" "$sw" "$sh" "$PW" "$PH" "$PL" "$z" "$cx" "$cy" "$tmp/p$((n % 2)).png" 2>/dev/null
+            printf '\e[%d;%dH\e_Ga=T,t=f,f=100,i=9999,p=1,c=%d,r=%d,C=1,z=1,q=2;%s\e\\' "$Y0" "$X0" "$PC" "$PR" \
+                "$(printf '%s' "$tmp/p$((n % 2)).png" | base64 -w0)"
+            local pct
+            pct=$(calc "printf \"%d\", $z * 100 + 0.5")
+            printf '\e[1;%dH\e[K%szoom %s%%%s' $((UI_COLS - 12)) "$UT" "$pct" "$UX"
+            printf '\e[%d;1H\e[K %sdrag move  wheel / + - zoom  arrows nudge  w whole picture  f fill  c center%s' \
+                $((UI_ROWS - 1)) "$UM" "$UX"
+            printf '\e[%d;1H\e[K %sEnter save & set   Esc cancel   r forget this framing%s' "$UI_ROWS" "$UO" "$UX"
+        fi
+        ui_read_event || break
+        while :; do
+            case "$EV" in
+                click) lx=$EV_X; ly=$EV_Y ;;
+                drag)
+                    if [ -n "$lx" ]; then
+                        read -r cx cy <<<"$(calc "printf \"%.4f %.4f\", $cx - ($EV_X - $lx) * $CW / $SWp, $cy - ($EV_Y - $ly) * $CH / $SHp")"
+                        dirty=1
+                    fi
+                    lx=$EV_X; ly=$EV_Y ;;
+                release) lx="" ;;
+                wheelup)   z=$(calc "v = $z * 1.1; if (v > 4) v = 4; printf \"%.4f\", v"); dirty=1 ;;
+                wheeldown) z=$(calc "v = $z / 1.1; if (v < $zmin) v = $zmin; printf \"%.4f\", v"); dirty=1 ;;
+                left|right|up|down)
+                    case "$EV" in
+                        left)  cx=$(calc "printf \"%.4f\", $cx - 0.02") ;;
+                        right) cx=$(calc "printf \"%.4f\", $cx + 0.02") ;;
+                        up)    cy=$(calc "printf \"%.4f\", $cy - 0.02") ;;
+                        down)  cy=$(calc "printf \"%.4f\", $cy + 0.02") ;;
+                    esac
+                    dirty=1 ;;
+                enter)
+                    wall_put "$src" "$z $cx $cy"
+                    set_wall "$src"; msg="framing saved · wallpaper: ${src##*/}"
+                    break 2 ;;
+                esc|eof) break 2 ;;
+                char)
+                    key=$EV_CH
+                    case "$key" in
+                        +|=) z=$(calc "v = $z * 1.1; if (v > 4) v = 4; printf \"%.4f\", v"); dirty=1 ;;
+                        -|_) z=$(calc "v = $z / 1.1; if (v < $zmin) v = $zmin; printf \"%.4f\", v"); dirty=1 ;;
+                        w) z=$zmin; cx=0.5; cy=0.5; dirty=1 ;;
+                        f) z=1; dirty=1 ;;
+                        c) cx=0.5; cy=0.5; dirty=1 ;;
+                        r)
+                            wall_put "$src" ""
+                            read -r z cx cy <<<"$(wall_get "$src" "$sw" "$sh" $((MW - ML)) "$MH")"
+                            [ "$src" = "$CUR" ] && set_wall "$src"
+                            dirty=1 ;;
+                        q) break 2 ;;
+                    esac ;;
+            esac
+            ui_pending || break               # handle everything that's waiting, then redraw once
+            ui_read_event 0.001 || break
+        done
+    done
+    printf '\e[?1002l'
+    rm -rf "$tmp"
+    draw
 }
 
 activate() { # Enter / second click on the selected tile
@@ -336,6 +435,9 @@ while :; do
                         i=${imgs[$((RANDOM % ${#imgs[@]}))]}
                         move_to "$i"; set_wall "$WD/${NAMES[$i]}"; draw
                     fi ;;
+                e)
+                    if [ "${KINDS[$sel]}" = img ]; then adjust "$sel"
+                    else msg="select a picture first"; status; fi ;;
                 a)
                     if [ "${KINDS[$sel]}" = img ]; then
                         src="$WD/${NAMES[$sel]}"

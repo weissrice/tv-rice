@@ -4,55 +4,39 @@
 #   tvapply.sh wallpaper   just (re)start the wallpaper (the SUPER+W picker uses this)
 #   tvapply.sh apply   after changing settings: reload Hyprland, restart the panel too
 . "$(dirname "$(readlink -f "$0")")/lib.sh"
+. "$DIR/wallcompose.sh"
 exec </dev/null >/dev/null 2>&1
 
-# The panel covers the left part of the screen, so the picture is fitted to the area beside it:
-# one image per monitor, the size of the monitor, with the picture placed right of the panel.
-#   fill    cover the area beside the panel (keeps the aspect ratio, trims what doesn't fit)
-#   fit     the whole picture, with a blurred copy of it filling the gaps
+# The panel covers the left part of the screen, so the picture is framed in the area beside it:
+# one image per monitor, the size of the monitor (framing: see wallcompose.sh).
+#   fit     the whole picture (default), with a dimmed blurred copy filling the gaps
+#   fill    cover the area beside the panel (trims what doesn't fit)
 #   screen  the whole screen, like other wallpaper tools (the panel hides part of it)
+# A framing saved in the picker's adjust screen (SUPER+W, e) wins over fit/fill.
 # Sets OUTS=(name file name file ...); empty when it can't (then the plain picture is used).
 compose() {
-    local wp=$1 mode im mons i name w h sc tr l out key cache
+    local wp=$1 cache name W H l f sz sw sh fr z cx cy key out
     OUTS=()
-    mode=$(get wall_fit)
-    [ "$mode" = screen ] && return
-    im=""; command -v magick >/dev/null && im=magick
-    [ -z "$im" ] && command -v convert >/dev/null && im=convert
-    [ -n "$im" ] && command -v jq >/dev/null && command -v hyprctl >/dev/null || return
+    [ "$(get wall_fit)" = screen ] && ! grep -qF "	$wp" "$ADJ_FILE" 2>/dev/null && return
+    wall_im || return
+    sz=$(wall_size "$wp") || return
+    read -r sw sh <<<"$sz"
     cache="${XDG_CACHE_HOME:-$HOME/.cache}/hypr-tv/wall"
     mkdir -p "$cache"
-    # At login the panel may not have taken its space yet: wait for it (up to 4 s).
-    for i in $(seq 40); do
-        mons=$(hyprctl monitors -j 2>/dev/null) || return
-        jq -e 'any(.[]; .reserved[0] > 0)' <<<"$mons" >/dev/null && break
-        sleep 0.1
-    done
-    while read -r name w h sc tr l; do
-        [ -n "$name" ] || continue
-        ((tr % 2)) && { local t=$w; w=$h; h=$t; }               # rotated monitor
-        l=$(awk -v l="$l" -v s="$sc" 'BEGIN { printf "%d", l * s + 0.5 }')   # panel width in pixels
-        local aw=$((w - l))
-        ((aw > 0)) || continue
-        key=$(printf '%s|%s|%s|%sx%s|%s' "$wp" "$(stat -c %Y "$wp")" "$mode" "$w" "$h" "$l" | cksum | cut -d' ' -f1)
+    find "$cache" -name '*.png' -mtime +7 -delete 2>/dev/null       # old ones
+    while read -r name W H l f; do
+        [ -n "$name" ] && ((W - l > 0)) || continue
+        read -r z cx cy <<<"$(wall_get "$wp" "$sw" "$sh" $((W - l)) "$H")"
+        key=$(printf '%s|%s|%sx%s|%s|%s %s %s' "$wp" "$(stat -c %Y "$wp")" "$W" "$H" "$l" "$z" "$cx" "$cy" | cksum | cut -d' ' -f1)
         out="$cache/$key.png"
         if [ ! -s "$out" ]; then
-            find "$cache" -name '*.png' -mtime +7 -delete 2>/dev/null     # old ones
-            if [ "$mode" = fit ]; then
-                "$im" -size "${w}x${h}" xc:'#0e0b09' \
-                    \( "${wp}[0]" -auto-orient -resize "$((aw / 10))x$((h / 10))^" -gravity center -extent "$((aw / 10))x$((h / 10))" -blur 0x3 -resize "${aw}x${h}!" -modulate 70 \) \
-                    -gravity east -composite \
-                    \( "${wp}[0]" -auto-orient -resize "${aw}x${h}" \) \
-                    -gravity center -geometry "+$((l / 2))+0" -composite "png:$out.part" && mv -f "$out.part" "$out"
-            else
-                "$im" -size "${w}x${h}" xc:'#0e0b09' \
-                    \( "${wp}[0]" -auto-orient -resize "${aw}x${h}^" -gravity center -extent "${aw}x${h}" \) \
-                    -gravity east -composite "png:$out.part" && mv -f "$out.part" "$out"
-            fi
-            rm -f "$out.part"
+            wall_bg "$wp" "$W" "$H" "$l" "$out.bg" &&
+                wall_place "$out.bg" "$wp" "$sw" "$sh" "$W" "$H" "$l" "$z" "$cx" "$cy" "$out.part" &&
+                mv -f "$out.part" "$out"
+            rm -f "$out.bg" "$out.part"
         fi
         [ -s "$out" ] && OUTS+=("$name" "$out")
-    done < <(jq -r '.[] | "\(.name) \(.width) \(.height) \(.scale) \(.transform) \(.reserved[0])"' <<<"$mons")
+    done < <(wall_monitors)
 }
 
 wallpaper() { # swaybg if installed, otherwise awww or swww (what many rices already use)
