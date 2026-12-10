@@ -138,7 +138,7 @@ menu() {
     items+=("▤  Open screenshots folder"); keys+=(folder)
 
     local css="${XDG_RUNTIME_DIR:-/tmp}/hypr-tv-wofi.css"
-    sed "s/@ACCENT@/#$(get accent)/g" "$DIR/wofi.css" > "$css"
+    [ -r "$css" ] || "$DIR/tvtheme.sh" all
     pick=$(printf '%s\n' "${items[@]}" | wofi --dmenu --prompt capture --style "$css" \
         --width 360 --height $(( ${#items[@]} * 34 + 60 )) --cache-file /dev/null --insensitive 2>/dev/null) || exit 0
     for i in "${!items[@]}"; do

@@ -49,16 +49,22 @@ color15 #f2ebe2
 EOF
 }
 
-mako_theme() {
-    sed -e "s/^border-color=#f26b3a/border-color=#$A/" "$DIR/mako.conf" > "$RT/hypr-tv-mako.conf"
+# paint <file>: the rice's built-in warm colors -> the current ones (accent, frame, and the
+# wallpaper palette's background / surface / text / muted when "colors from wallpaper" is on).
+paint() {
+    local ar=$((0x${A:0:2})) ag=$((0x${A:2:2})) ab=$((0x${A:4:2}))
+    local br=$((0x${BG:0:2})) bg=$((0x${BG:2:2})) bb=$((0x${BG:4:2}))
+    sed -e "s/@ACCENT@/#$A/g" \
+        -e "s/f26b3a/$A/gI" -e "s/8a5a44/$F/gI" \
+        -e "s/0e0b09/$BG/gI" -e "s/1a1411/$SURF/gI" -e "s/d9cdbd/$FG/gI" -e "s/7a6a5c/$MUTED/gI" \
+        -e "s/rgba(14, 11, 9,/rgba($br, $bg, $bb,/g" -e "s/rgba(242, 107, 58,/rgba($ar, $ag, $ab,/g" "$1"
 }
 
-hyprlock_theme() {
-    sed -e "s/rgb(f26b3a)/rgb($A)/g" "$DIR/hyprlock.conf" > "$RT/hypr-tv-hyprlock.conf"
-}
-
+mako_theme()     { paint "$DIR/mako.conf" > "$RT/hypr-tv-mako.conf"; }
+hyprlock_theme() { paint "$DIR/hyprlock.conf" > "$RT/hypr-tv-hyprlock.conf"; }
 menus_theme() {
-    sed "s/@ACCENT@/#$A/g" "$DIR/wofi.css" > "$RT/hypr-tv-wofi.css"
+    paint "$DIR/wofi.css" > "$RT/hypr-tv-wofi.css"
+    paint "$DIR/drawer.css" > "$RT/hypr-tv-drawer.css"
 }
 
 case "${1:-all}" in

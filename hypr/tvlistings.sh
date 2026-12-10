@@ -7,9 +7,10 @@
 export LC_TIME=C LC_ALL=
 _u="é"; ((${#_u} == 1)) || export LC_CTYPE=C.UTF-8
 
-BG=$'\e[48;2;14;11;9m'; CARD=$'\e[48;2;26;20;17m'; SELB=$'\e[48;2;58;40;30m'
-AB=$(printf '\e[48;2;%d;%d;%dm' "0x$(get accent | cut -c1-2)" "0x$(get accent | cut -c3-4)" "0x$(get accent | cut -c5-6)")
-KD=$'\e[38;2;14;11;9m'
+BG=$(rgbbg "$(pcolor surface 0e0b09)"); CARD=$(rgbbg "$(pcolor surface_container 1a1411)")
+SELB=$(rgbbg "$(pcolor surface_container_highest 3a281e)")
+AB=$(rgbbg "$(get accent)")
+KD=$(rgb "$(pcolor on_primary 0e0b09)")
 PAL=(4a6fa5 6a9955 b48cff 5fb3b3 d6aa50 e05a5a f28fb1)
 
 # Channel names from settings
@@ -50,7 +51,6 @@ load() {
         | sort_by(.workspace.id, .at[0], .at[1])
         | .[] | "\(.workspace.id)\u001f\(.address)\u001f\(.class)\u001f\(.title | gsub("[\\n\\t]"; " "))\u001f\(if .focusHistoryID == 0 then 1 else 0 end)"')
     declare -gA ROWN=()
-    ROWW=()
     local l ws
     for l in "${WIN[@]}"; do ws=${l%%$'\x1f'*}; ROWN[$ws]=$(( ${ROWN[$ws]:-0} + 1 )); done
     # Channels 1-10, plus any higher channel that has windows

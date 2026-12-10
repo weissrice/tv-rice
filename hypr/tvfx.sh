@@ -47,7 +47,8 @@ restore() { set_shader "$(base_shader)" || set_shader "$SH/passthrough.frag"; }
 # ------------------------------------------------------------------ screen facts
 monitor_info() { # -> "<phys width> <phys height> <panel edge 0..1>"
     hyprctl monitors -j 2>/dev/null | jq -r '([.[] | select(.focused)][0] // .[0]) as $m
-        | "\($m.width) \($m.height) \(($m.reserved[0] // 0) / ($m.width / $m.scale))"' 2>/dev/null \
+        | (if (($m.transform // 0) % 2) == 1 then [$m.height, $m.width] else [$m.width, $m.height] end) as $s
+        | "\($s[0]) \($s[1]) \(($m.reserved[0] // 0) / ($s[0] / $m.scale))"' 2>/dev/null \
         | awk '{ c = $3 + 0; if (c < 0 || c > 0.9) c = 0; if ($1 + 0 < 100) { print "1920 1080 0.00000"; exit }
                  printf "%d %d %.5f\n", $1, $2, c }'
 }
@@ -260,7 +261,7 @@ build() {
 run() {
     exec 8>"$RT/hypr-tv-fx.run"
     flock -n 8 || exit 0
-    local last="" n=0 t STATIC_SEED OSD BAR NS key out tick
+    local last="" n=0 t STATIC_SEED OSD BAR NS key out tick ns_cached="" ns_at=0
     trap 'restore; exit 0' TERM INT
     while :; do
         t=$(now_us)
@@ -269,7 +270,9 @@ run() {
         [ -n "$STATIC_SEED" ] && STATIC_SEED="${STATIC_SEED:0:1}.${STATIC_SEED:1}"
         (( t < $(st_get osd_until || echo 0) + 0 )) 2>/dev/null && OSD=$(st_get osd_text)
         (( t < $(st_get bar_until || echo 0) + 0 )) 2>/dev/null && BAR=$(st_get bar)
-        [ "$(st_get nosignal)" = 1 ] && [ "$(ns_mode)" != off ] && NS=1
+        # (the "no signal" setting is read again every 5 s, not on every wake-up)
+        if ((t - ns_at > 5000000)); then ns_cached=$(ns_mode); ns_at=$t; fi
+        [ "$(st_get nosignal)" = 1 ] && [ "$ns_cached" != off ] && NS=1
         if [ -z "$STATIC_SEED$OSD$BAR$NS" ]; then
             restore
             exit 0
@@ -373,10 +376,15 @@ play_on() { # "TV on": dot -> line -> squashed picture -> normal
 
 cmd_lock() {
     pgrep -x hyprlock >/dev/null 2>&1 && exit 0
-    local anim
+    # One lock sequence at a time (a held key or a double press would start several).
+    exec 8>"$RT/hypr-tv-lock.lock"
+    flock -n 8 || exit 0
+    local anim i
     anim=$(get lockanim)
-    # The lock animation takes over the screen: stop the runner first.
+    # The lock animation takes over the screen: stop the runner first, and wait until it's
+    # gone (its exit handler restores the normal shader, which would cut the animation).
     pkill -f -- "$SELF run" 2>/dev/null
+    for i in 1 2 3 4 5 6 7 8 9 10; do pgrep -f -- "$SELF run" >/dev/null 2>&1 || break; sleep 0.05; done
     "$DIR/tvtheme.sh" hyprlock >/dev/null 2>&1
     local lock=(hyprlock -c "$RT/hypr-tv-hyprlock.conf")
     [ -r "$RT/hypr-tv-hyprlock.conf" ] || lock=(hyprlock -c "$DIR/hyprlock.conf")

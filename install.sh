@@ -7,10 +7,10 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DEST="${XDG_CONFIG_HOME:-$HOME/.config}/hypr-tv"
 
-REQUIRED=(hyprland mako hyprlock wofi kitty jq socat git playerctl grim slurp wl-clipboard brightnessctl swaybg ttf-jetbrains-mono-nerd)
+REQUIRED=(hyprland mako hyprlock wofi kitty jq socat git playerctl grim slurp wl-clipboard brightnessctl swaybg wireplumber ttf-jetbrains-mono-nerd)
 OPTIONAL=(cava nwg-drawer wf-recorder hyprpicker tesseract tesseract-data-eng libpulse libnotify
           imagemagick hyprsunset swappy cliphist pavucontrol btop pacman-contrib bluez-utils
-          libqalculate sound-theme-freedesktop)
+          libqalculate sound-theme-freedesktop matugen networkmanager power-profiles-daemon)
 
 if command -v pacman >/dev/null 2>&1; then
     echo "Installing packages (adds only; removes nothing)..."
@@ -27,6 +27,7 @@ fi
 # Back up a previous install next to the updater's backups, so rollback can use it.
 BACKUPS="${XDG_DATA_HOME:-$HOME/.local/share}/hypr-tv/backups"
 OLD=""
+[ -f "$HERE/hypr/hyprland.lua" ] || { echo "Run install.sh from the folder it came in (hypr/ not found next to it)."; exit 1; }
 if [ -e "$DEST" ]; then
     mkdir -p "$BACKUPS"
     oldv="$(tr -d '[:space:]' < "$DEST/VERSION" 2>/dev/null || true)"
@@ -35,7 +36,12 @@ if [ -e "$DEST" ]; then
     echo "Backed up the previous install to $OLD"
 fi
 
-cp -r "$HERE/hypr" "$DEST"
+if ! cp -r "$HERE/hypr" "$DEST"; then
+    echo "Copying failed."
+    rm -rf "$DEST"
+    [ -n "$OLD" ] && mv "$OLD" "$DEST" && echo "Put the previous install back."
+    exit 1
+fi
 
 # Keep your own files from a previous install.
 if [ -n "$OLD" ]; then

@@ -43,9 +43,13 @@ declare -A DEF=(
 )
 
 # get <key>  -> value from settings.conf, or the default
-get() {
-    local v
-    v=$(sed -n "s/^$1=//p" "$SETTINGS" 2>/dev/null | tail -1)
+get() { # plain bash (no sed/tail): this runs very often; the last line for a key wins
+    local v="" line
+    if [ -r "$SETTINGS" ]; then
+        while IFS= read -r line || [ -n "$line" ]; do
+            [[ $line == "$1="* ]] && v=${line#*=}
+        done < "$SETTINGS"
+    fi
     echo "${v:-${DEF[$1]}}"
 }
 
@@ -69,10 +73,11 @@ put() { # plain bash, so any characters in the value (paths with & or |) are kep
 # pcolor <role> <default rrggbb> -> rrggbb from the wallpaper palette (when "colors from
 # wallpaper" is on), otherwise the default. Roles: see tvpalette.sh.
 pcolor() {
-    local v=""
-    if [ "$(get wall_colors)" != no ]; then
-        v=$(awk -v r="$1" '$1 == r && $2 ~ /^#[0-9a-fA-F]{6}$/ { print tolower(substr($2, 2)); exit }' \
-            "${XDG_CACHE_HOME:-$HOME/.cache}/hypr-tv/palette" 2>/dev/null)
+    local v="" r c f="${XDG_CACHE_HOME:-$HOME/.cache}/hypr-tv/palette"
+    if [ "$(get wall_colors)" != no ] && [ -r "$f" ]; then
+        while read -r r c; do
+            [ "$r" = "$1" ] && [[ $c =~ ^#[0-9a-fA-F]{6}$ ]] && { v=${c:1}; v=${v,,}; break; }
+        done < "$f"
     fi
     echo "${v:-$2}"
 }

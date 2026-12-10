@@ -74,7 +74,7 @@ load_palette() {
     : "${P[on_primary]:=${P[surface]}}"; : "${P[secondary]:=${P[primary]}}"; : "${P[on_secondary]:=${P[surface]}}"
     : "${P[tertiary]:=${P[secondary]}}"; : "${P[error]:=#ffb4ab}"; : "${P[on_error]:=#690005}"
 }
-rgb() { local h=${P[$1]#\#}; printf '%d,%d,%d' $((16#${h:0:2})) $((16#${h:2:2})) $((16#${h:4:2})); }
+kde_rgb() { local h=${P[$1]#\#}; printf '%d,%d,%d' $((16#${h:0:2})) $((16#${h:2:2})) $((16#${h:4:2})); }
 
 # ---------------------------------------------------------------- generated files
 gtk_css() {
@@ -166,12 +166,12 @@ kde_groups() { # [Colors:*] groups for kdeglobals and the Dolphin color scheme
             Selection) bg=primary;                 alt=primary_container ;;
         esac
         fgN=on_surface; [ "$g" = Selection ] && fgN=on_primary
-        printf '[Colors:%s]\nBackgroundAlternate=%s\nBackgroundNormal=%s\n' "$g" "$(rgb "$alt")" "$(rgb "$bg")"
-        printf 'DecorationFocus=%s\nDecorationHover=%s\n' "$(rgb primary)" "$(rgb primary)"
-        printf 'ForegroundActive=%s\nForegroundInactive=%s\nForegroundLink=%s\n' "$(rgb "$( [ "$g" = Selection ] && echo on_primary || echo primary)")" \
-            "$(rgb "$( [ "$g" = Selection ] && echo on_primary || echo on_surface_variant)")" "$(rgb primary)"
+        printf '[Colors:%s]\nBackgroundAlternate=%s\nBackgroundNormal=%s\n' "$g" "$(kde_rgb "$alt")" "$(kde_rgb "$bg")"
+        printf 'DecorationFocus=%s\nDecorationHover=%s\n' "$(kde_rgb primary)" "$(kde_rgb primary)"
+        printf 'ForegroundActive=%s\nForegroundInactive=%s\nForegroundLink=%s\n' "$(kde_rgb "$( [ "$g" = Selection ] && echo on_primary || echo primary)")" \
+            "$(kde_rgb "$( [ "$g" = Selection ] && echo on_primary || echo on_surface_variant)")" "$(kde_rgb primary)"
         printf 'ForegroundNegative=%s\nForegroundNeutral=%s\nForegroundNormal=%s\nForegroundPositive=%s\nForegroundVisited=%s\n\n' \
-            "$(rgb error)" "$(rgb tertiary)" "$(rgb "$fgN")" "$(rgb secondary)" "$(rgb tertiary)"
+            "$(kde_rgb error)" "$(kde_rgb tertiary)" "$(kde_rgb "$fgN")" "$(kde_rgb secondary)" "$(kde_rgb tertiary)"
     done
 }
 
@@ -264,21 +264,28 @@ restore() {
 }
 
 guard() { # restore when this Hyprland session ends (logout, exit, or this process being stopped)
-    local sig=${HYPRLAND_INSTANCE_SIGNATURE:-} lock="${XDG_RUNTIME_DIR:-/tmp}/hypr-tv-apptheme-guard.lock"
+    local sig=${HYPRLAND_INSTANCE_SIGNATURE:-} lock="$RTD/hypr-tv-apptheme-guard.lock"
     exec 9>"$lock"; flock -n 9 || exit 0
-    trap 'restore; exit 0' TERM HUP INT
+    trap 'locked restore; exit 0' TERM HUP INT
     while :; do
         sleep 3 &
         wait $!
-        if [ -n "$sig" ]; then [ -S "${XDG_RUNTIME_DIR:-/tmp}/hypr/$sig/.socket.sock" ] || break
+        if [ -n "$sig" ]; then [ -S "$RTD/hypr/$sig/.socket.sock" ] || break
         else pgrep -x Hyprland >/dev/null || break; fi
     done
-    restore
+    locked restore
+}
+
+RTD="${XDG_RUNTIME_DIR:-/run/user/$UID}"
+locked() { # run apply / restore one at a time (two quick wallpaper changes could overlap)
+    exec 7>"$RTD/hypr-tv-apptheme.lock"
+    flock -w 10 7
+    "$@"
 }
 
 case "${1:-status}" in
-    apply)   apply ;;
-    restore) restore ;;
+    apply)   locked apply ;;
+    restore) locked restore ;;
     guard)   guard ;;
     status)
         if [ -f "$BK/active" ]; then echo "apps themed by the TV rice since $(cat "$BK/active") (originals saved)"

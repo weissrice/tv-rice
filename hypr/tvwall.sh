@@ -30,7 +30,7 @@ done
 NAMES=(); KINDS=(); THUMB=(); SRC=()   # KINDS: up dir img
 JOBS=$(nproc 2>/dev/null || echo 4); ((JOBS > 8)) && JOBS=8; ((JOBS < 2)) && JOBS=2
 gen_top=-1
-sel=0; top=0; msg=""; gen_pid=""; IMG_GEN=0
+sel=0; top=0; msg=""; gen_pid=""
 TW=26; TH=7; NC=1; NR=1
 
 thumb_for() { # thumb_for <path> <mtime> -> sets TF (plain characters only: ImageMagick reads % codes in names)
@@ -76,7 +76,6 @@ load_dir() {
     ((top > maxtop)) && top=$maxtop
     gen_top=-1
     make_thumbs
-    IMG_GEN=$((IMG_GEN + 1))
     printf '\e_Ga=d,d=A,q=2\e\\'      # drop the previous folder's pictures from kitty
     SENT=()
 }
@@ -245,7 +244,8 @@ match_colors() { # accent + frame from the selected picture, then apply everythi
     put frame "$(printf '%02x%02x%02x' $((0x${c:0:2} * 55 / 100)) $((0x${c:2:2} * 55 / 100)) $((0x${c:4:2} * 55 / 100)))"
     UO=$(rgb "$c")
     setsid -f "$DIR/tvapply.sh" apply </dev/null >/dev/null 2>&1
-    msg="colors set to #$c"
+    put wall_colors no       # keep this choice (otherwise the next wallpaper change replaces it)
+    msg="colors set to #$c (colors from wallpaper: off)"
 }
 
 # ---------------------------------------------------------------- adjust (zoom / drag)

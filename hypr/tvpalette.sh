@@ -16,10 +16,6 @@ mkdir -p "$CACHE"
 img=${1:-}
 [ -f "$img" ] || { echo "usage: tvpalette.sh <image>" >&2; exit 2; }
 
-ROLES="background surface surface_container_lowest surface_container_low surface_container surface_container_high
-surface_container_highest on_surface on_surface_variant outline outline_variant primary on_primary
-primary_container on_primary_container secondary on_secondary tertiary error on_error"
-
 from_matugen() {
     command -v matugen >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 || return 1
     local cfg="$CACHE/matugen-empty.toml" json

@@ -9,6 +9,24 @@ git rev-parse "v$v" >/dev/null 2>&1 && { echo "Tag v$v already exists. Bump hypr
 
 grep -q "^## $v" CHANGELOG.md || { echo "Add a '## $v' section to CHANGELOG.md first."; exit 1; }
 
+# Files that belong to an older version (left over after unpacking a newer zip over the repo):
+# hypr/FILES lists what this version has.
+if [ -s hypr/FILES ]; then
+    extra=()
+    while IFS= read -r f; do
+        grep -qxF "${f#hypr/}" hypr/FILES || extra+=("$f")
+    done < <(git ls-files hypr; find hypr -type f)
+    mapfile -t extra < <(printf '%s\n' "${extra[@]}" | grep -v '^$' | grep -vx 'hypr/settings.conf' | sort -u)
+    if ((${#extra[@]})); then
+        echo "These files aren't part of v$v anymore:"
+        printf '  %s\n' "${extra[@]}"
+        read -rp "Remove them? [Y/n] " a
+        if [[ ! $a =~ ^[Nn] ]]; then
+            for f in "${extra[@]}"; do git rm -q --cached "$f" 2>/dev/null || true; rm -f "$f"; done
+        fi
+    fi
+fi
+
 echo "This will commit, tag v$v, and push."
 read -rp "Continue? [y/N] " a
 [[ $a =~ ^[Yy] ]] || { echo "Cancelled."; exit 0; }

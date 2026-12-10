@@ -37,10 +37,16 @@ TV = { dir = dir, mod = "SUPER", S = S }
 -- which on many laptops makes every app bigger.
 local scale = "auto"
 if S.scale ~= "auto" then scale = num("scale", 0.5, 3, 1) end
--- Display mode: "auto" = highest refresh rate (e.g. 144 Hz), or a mode picked in settings.
-local mode = "highrr"
-if S.mode and S.mode:match("^%d+x%d+@[%d.]+$") then mode = S.mode end
-hl.monitor({ output = "", mode = mode, position = "auto", scale = scale })
+-- Display mode: "auto" = highest refresh rate (e.g. 144 Hz) on every monitor. A mode picked
+-- in settings applies only to the monitor it was picked on (others keep "auto").
+hl.monitor({ output = "", mode = "highrr", position = "auto", scale = scale })
+if S.mode and S.mode:match("^%d+x%d+@[%d.]+$") then
+    if S.mode_output and S.mode_output ~= "" then
+        hl.monitor({ output = S.mode_output, mode = S.mode, position = "auto", scale = scale })
+    else -- picked before monitors were remembered: keep the old behavior
+        hl.monitor({ output = "", mode = S.mode, position = "auto", scale = scale })
+    end
+end
 
 hl.env("XCURSOR_SIZE", "24")
 hl.env("HYPRCURSOR_SIZE", "24")
@@ -176,6 +182,10 @@ try("window rule tv-cal", hl.window_rule, { name = "tv-cal", match = { class = "
     float = true, center = true, size = { 300, 300 } })
 try("window rule tv-notif", hl.window_rule, { name = "tv-notif", match = { class = "^tvnotif$" },
     float = true, center = true, size = { 640, 520 } })
+-- The other popups float from the start too (tvfloat.sh then sizes and places them beside
+-- the panel), so they don't open tiled for a moment first.
+try("window rule tv-float", hl.window_rule, { name = "tv-float",
+    match = { class = "^(tvwall|tvlistings|tvtools|tvremote|tvupdate|tvbt|tvdrop)$" }, float = true, center = true })
 try("window rule tv-tools", hl.window_rule, { name = "tv-tools", match = { class = "^(tvsystem|tvnet)$" },
     float = true, center = true, size = { 1000, 650 } })
 

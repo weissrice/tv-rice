@@ -137,9 +137,20 @@ cmd_update() {
     [ -f "$STAGING/hypr/tvpanel.sh" ]   || bad="missing hypr/tvpanel.sh"
     [ -f "$STAGING/hypr/VERSION" ]      || bad="missing hypr/VERSION"
     if [ -z "$bad" ]; then
-        for f in "$STAGING"/hypr/*.sh; do
+        for f in "$STAGING"/hypr/*.sh "$STAGING"/hypr/scripts/*; do
+            [ -f "$f" ] || continue
+            head -1 "$f" | grep -q bash || continue
             bash -n "$f" 2>/dev/null || bad="script has a syntax error: ${f##*/}"
         done
+    fi
+    # Files a release no longer has (still in the repo because a newer zip was unpacked over
+    # it) are left out: hypr/FILES lists what belongs.
+    if [ -z "$bad" ] && [ -s "$STAGING/hypr/FILES" ]; then
+        local rel
+        while IFS= read -r rel; do
+            rel=${rel#"$STAGING/hypr/"}
+            grep -qxF "$rel" "$STAGING/hypr/FILES" || rm -f "$STAGING/hypr/$rel"
+        done < <(find "$STAGING/hypr" -type f ! -path '*/.git/*')
     fi
     if [ -z "$bad" ]; then
         local luac
@@ -212,7 +223,7 @@ cmd_rollback() {
     now=$(cur)
     while read -r c; do
         [ -n "$c" ] || continue
-        if [ "$(cat "$c/VERSION" 2>/dev/null)" != "$now" ]; then b="$c"; break; fi
+        if [ "$(tr -d '[:space:]' < "$c/VERSION" 2>/dev/null)" != "$now" ]; then b="$c"; break; fi
     done < <(list_backups)
     [ -z "$b" ] && { echo "No older version in the backups to roll back to."; return 1; }
     if [ "${1:-}" != "--yes" ]; then

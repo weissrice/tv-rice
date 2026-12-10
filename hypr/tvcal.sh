@@ -5,17 +5,19 @@
 export LC_TIME=C LC_ALL=
 
 O=$(rgb "$(get accent)")
-OB=$(printf '\e[48;2;%d;%d;%dm' "0x$(get accent | cut -c1-2)" "0x$(get accent | cut -c3-4)" "0x$(get accent | cut -c5-6)")
-T=$'\e[38;2;217;205;189m'; M=$'\e[38;2;122;106;92m'; D=$'\e[38;2;70;60;52m'; K=$'\e[38;2;14;11;9m'
+OB=$(rgbbg "$(get accent)")
+# Colors follow the wallpaper palette when that's on (pcolor), like the rest of the rice.
+T=$(rgb "$(pcolor on_surface d9cdbd)"); M=$(rgb "$(pcolor outline 7a6a5c)")
+D=$(rgb "$(pcolor outline_variant 463c34)"); K=$(rgb "$(pcolor on_primary 0e0b09)")
 BD=$'\e[1m'; X=$'\e[0m'
 
 printf -v today '%(%Y-%m-%d)T' -1
 y=${today:0:4}; mo=$((10#${today:5:2}))
 
-cleanup() { printf '\e[?1000l\e[?1006l\e[?25h'; stty sane 2>/dev/null; }
+cleanup() { printf '\e[?1000l\e[?1006l\e[?25h\e[?1049l'; stty sane 2>/dev/null; }
 trap cleanup EXIT
 stty -echo -icanon 2>/dev/null
-printf '\e[?25l\e[?1000h\e[?1006h'
+printf '\e[?1049h\e[?25l\e[?1000h\e[?1006h'      # alternate screen: no scrollback
 
 draw() {
     local first dim pdim wd i n line ym py pm

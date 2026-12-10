@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.14.0
+Fixes from a code review (checked one by one before changing anything):
+- Panel: scrolling the progress bar of a PAUSED track no longer jumps to the end.
+- Panel: network, power, notifications and bluetooth are read by a background worker, so a
+  slow bluetoothctl can no longer freeze the panel for seconds. Channels are only re-read
+  on Hyprland's events (plus a 10 s safety check); the power profile list is read once;
+  the panel width is only checked when it changes.
+- Lock: holding SUPER+L no longer starts several lock animations, and the effects that were
+  still running can't cut the TV-off animation short anymore.
+- "Accent from wallpaper" (settings) and "a" in the wallpaper picker no longer get replaced
+  on the next apply: they turn "colors from wallpaper" off, like color presets do.
+- App theme: apply / restore can't run over each other; the app drawer's Lock and Exit
+  buttons now use the TV lock screen and put your app colors back before logging out.
+- Applying settings waits for the new panel before fitting the wallpaper (it could use the
+  old panel width), and open terminals take new colors from presets too.
+- Notifications, lock screen, menus and the app drawer follow the wallpaper colors (they
+  kept the warm brown background before). So do the calendar, notifications list and TV guide.
+- Calendar and notifications popups use the terminal's alternate screen like the others.
+- A display mode picked in settings now applies only to the monitor it was picked on.
+  Rotated monitors are handled for popups, the launcher and the TV effects.
+- Popups float right away (no tiled flash) and are always placed beside the panel; the
+  remote is pinned again even when a window rule floated it first.
+- SUPER+F / SUPER+E fall back to another browser / file manager when Firefox / Dolphin aren't
+  installed. Full-screen screenshots take only the monitor you're on.
+- Settings reads are faster (no sed/awk for every lookup).
+- Install / update: wireplumber is required; matugen, networkmanager and power-profiles-daemon
+  are optional extras. install.sh checks where it runs from and puts the old install back if
+  copying fails. Updates also check scripts/ and skip files a release no longer has
+  (hypr/FILES); release.sh offers to remove such leftovers from your repo.
+
 ## 1.13.0
 - Colors from the wallpaper, like Serpantinum: every time the wallpaper changes, the rice makes
   a palette from it (with matugen when installed, the same tool Serpantinum uses; otherwise a

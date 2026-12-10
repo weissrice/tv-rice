@@ -135,9 +135,18 @@ case "${1:-}" in
     apply)
         "$DIR/tvtheme.sh" all
         makoctl reload
+        pkill -USR1 -x kitty; pkill -USR1 -x .kitty-wrapped    # open terminals take the new colors
         hyprctl reload
+        old=$(pgrep -f -- "$DIR/tvpanel\.sh" | tr '\n' ' ')
         setsid -f "$DIR/tvpanel-start.sh"
-        sleep 1.5          # let the new panel take its space (its width decides the wallpaper's)
+        # The wallpaper is fitted beside the panel, so wait for the NEW panel (the old one can
+        # take up to 2 s to go), then a moment for it to take its space.
+        for _ in $(seq 50); do
+            new=$(pgrep -f -- "$DIR/tvpanel\.sh" | tr '\n' ' ')
+            [ -n "$new" ] && [ "$new" != "$old" ] && break
+            sleep 0.1
+        done
+        sleep 0.6
         wallpaper
         if [ "$(get wall_colors)" = no ]; then "$DIR/tvapptheme.sh" restore; else wall_colors login; fi
         night_light ;;

@@ -131,7 +131,7 @@ cleanup() {
     tput cnorm 2>/dev/null
     [ -n "$MOUSE" ] && stty sane <&4 2>/dev/null
     eq_stop
-    rm -f "$eqcfg"
+    rm -f "$eqcfg" "$SLOWF" "$SLOWF.tmp"
     pkill -P $$ 2>/dev/null
     exit 0
 }
@@ -330,10 +330,35 @@ read_pwr() {
     pwr=""; pwrs=()
     command -v powerprofilesctl >/dev/null 2>&1 || return
     pwr=$(powerprofilesctl get 2>/dev/null)
-    local l
-    while IFS= read -r l; do
-        [[ $l =~ ^[[:space:]*]*([a-z-]+):[[:space:]]*$ ]] && pwrs+=("${BASH_REMATCH[1]}")
-    done < <(powerprofilesctl list 2>/dev/null)
+    # The list of profiles doesn't change while running: ask once.
+    if ((${#PWR_LIST[@]} == 0)); then
+        local l
+        while IFS= read -r l; do
+            [[ $l =~ ^[[:space:]*]*([a-z-]+):[[:space:]]*$ ]] && PWR_LIST+=("${BASH_REMATCH[1]}")
+        done < <(powerprofilesctl list 2>/dev/null)
+    fi
+    pwrs=("${PWR_LIST[@]}")
+}
+PWR_LIST=()
+
+# Network, power, messages and bluetooth are slow to ask (bluetoothctl can hang for seconds),
+# so a background worker reads them every 5 s and hands the results over through fd 3;
+# the panel itself never waits on them.
+SLOWF="${XDG_RUNTIME_DIR:-/tmp}/hypr-tv-panel-slow.$$"
+slow_worker() {
+    local n=0
+    while kill -0 $$ 2>/dev/null; do
+        [ "$SHOW_NET" != no ] && read_net
+        [ "$SHOW_PWR" != no ] && read_pwr
+        [ "$SHOW_MSG" != no ] && read_msg
+        ((n % 2 == 0)) && [ "$SHOW_BT" != no ] && read_bt
+        n=$((n + 1))
+        # (-g: the panel loads this inside a function, where plain declare would make locals)
+        declare -p net net_sig pwr pwrs msg_new dnd bt bt_on 2>/dev/null | sed 's/^declare /declare -g /' > "$SLOWF.tmp" &&
+            mv -f "$SLOWF.tmp" "$SLOWF"
+        echo slow >&3 || exit 0
+        sleep 5
+    done
 }
 
 read_msg() {
@@ -822,8 +847,11 @@ act_on() { # act_on <button> <action...>
             local pos
             case "$b" in
                 0)  pos=$(( (mx - $1) * m_len / ($2 - $1 + 1) )) ;;
-                64) pos=$(( m_pos + (m_status == Playing ? now_us - m_at : 0) + 5000000 )) ;;
-                65) pos=$(( m_pos + (m_status == Playing ? now_us - m_at : 0) - 5000000 )) ;;
+                64|65)
+                    # (strings can't be compared inside $(( )): "Paused" == "Playing" was true there)
+                    local el=0
+                    [ "$m_status" = Playing ] && el=$((now_us - m_at))
+                    if [ "$b" = 64 ]; then pos=$((m_pos + el + 5000000)); else pos=$((m_pos + el - 5000000)); fi ;;
                 *)  return ;;
             esac
             ((pos < 0)) && pos=0; ((pos > m_len)) && pos=$m_len
@@ -968,6 +996,7 @@ handle() {
             read -r _ b x y <<<"$1"
             [[ $b =~ ^[0-9]+$ && $x =~ ^[0-9]+$ && $y =~ ^[0-9]+$ ]] && click "$b" "$x" "$y" ;;
         mouseup\ *) drag_end ;;
+        slow) [ -r "$SLOWF" ] && . "$SLOWF"; dirty=1 ;;
         activewindow\>\>*)
             local rest=${1#activewindow>>}
             win_title=${rest#*,}
@@ -978,6 +1007,9 @@ handle() {
 
 # ---------------------------------------------------------------- main loop
 now_us=${EPOCHREALTIME//[.,]/}
+winch=1
+trap 'winch=1' WINCH        # panel width: asked again only when it changes
+slow_worker &
 read_window
 full=1
 last_full=0
@@ -985,18 +1017,17 @@ while :; do
     now_us=${EPOCHREALTIME//[.,]/}
     if ((EPOCHSECONDS != last_tick)); then
         last_tick=$EPOCHSECONDS
-        x=$(tput cols 2>/dev/null); [[ $x =~ ^[0-9]+$ ]] && W=$x
-        read_cpu; read_mem; [ -z "$drag" ] && { read_vol; read_bri; }; read_bat; read_latest; read_media; read_rec; read_timers
+        if ((winch)); then winch=0; x=$(tput cols 2>/dev/null); [[ $x =~ ^[0-9]+$ ]] && W=$x; fi
+        read_cpu; read_mem; [ -z "$drag" ] && { read_vol; read_bri; }; read_bat; read_media; read_rec; read_timers
         if ((EPOCHSECONDS - slow_tick >= 5)); then
             slow_tick=$EPOCHSECONDS
-            [ "$SHOW_NET" != no ] && read_net
-            [ "$SHOW_PWR" != no ] && read_pwr
-            [ "$SHOW_MSG" != no ] && read_msg
+            read_latest
             [ "$SHOW_UPD" != no ] && read_upd
-            ((EPOCHSECONDS % 10 < 5)) && [ "$SHOW_BT" != no ] && read_bt
         fi
         eq_manage
-        need_ws=1
+        # Channels come from Hyprland's events instant; without them (no socat) poll each
+        # second, with them only a safety refresh every 10 s.
+        { [ -z "$EV" ] || ((EPOCHSECONDS % 10 == 0)); } && need_ws=1
         full=1
     elif ((media_due && now_us >= media_due)); then
         media_due=0

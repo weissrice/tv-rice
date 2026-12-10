@@ -3,7 +3,7 @@
 . "$(dirname "$(readlink -f "$0")")/lib.sh"
 
 O=$(rgb "$(get accent)")
-T=$'\e[38;2;217;205;189m'; M=$'\e[38;2;122;106;92m'; BD=$'\e[1m'; X=$'\e[0m'
+T=$(rgb "$(pcolor on_surface d9cdbd)"); M=$(rgb "$(pcolor outline 7a6a5c)"); BD=$'\e[1m'; X=$'\e[0m'
 SEEN="${XDG_RUNTIME_DIR:-/tmp}/hypr-tv-msg-seen"
 
 count() { { makoctl list 2>/dev/null; makoctl history 2>/dev/null; } | grep -c '^Notification'; }
@@ -34,7 +34,8 @@ draw() {
 command -v makoctl >/dev/null 2>&1 || { echo "mako isn't installed."; read -rsn1; exit 0; }
 stty -echo 2>/dev/null
 printf '\e[?25l'
-trap 'printf "\e[?25h"; stty sane 2>/dev/null' EXIT
+printf '\e[?1049h'      # alternate screen: no scrollback
+trap 'printf "\e[?25h\e[?1049l"; stty sane 2>/dev/null' EXIT
 draw
 while IFS= read -rsn1 k; do
     case "$k" in

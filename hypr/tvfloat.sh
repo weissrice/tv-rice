@@ -51,7 +51,8 @@ sleep 0.15
 # Center in the usable area of the focused monitor (leaving out the panel).
 read -r mx my mw mh rl rt rr rb < <(hyprctl monitors -j 2>/dev/null | jq -r '
     ([.[] | select(.focused)][0] // .[0]) as $m
-    | "\($m.x) \($m.y) \(($m.width / $m.scale) | floor) \(($m.height / $m.scale) | floor) \($m.reserved[0] // 0) \($m.reserved[1] // 0) \($m.reserved[2] // 0) \($m.reserved[3] // 0)"')
+    | (if (($m.transform // 0) % 2) == 1 then [$m.height, $m.width] else [$m.width, $m.height] end) as $s
+    | "\($m.x) \($m.y) \(($s[0] / $m.scale) | floor) \(($s[1] / $m.scale) | floor) \($m.reserved[0] // 0) \($m.reserved[1] // 0) \($m.reserved[2] // 0) \($m.reserved[3] // 0)"')
 [[ $mw =~ ^[0-9]+$ ]] || { mx=0; my=0; mw=1920; mh=1080; rl=0; rt=0; rr=0; rb=0; }
 uw=$((mw - rl - rr)); uh=$((mh - rt - rb))
 if [ -n "$TOP" ]; then
@@ -70,7 +71,6 @@ is_floating() {
     [ "$(hyprctl clients -j 2>/dev/null | jq -r --arg a "$addr" '.[] | select(.address == $a) | .floating')" = true ]
 }
 
-is_fullscreen_quick() { is_fullscreen; }
 is_fullscreen() {
     local f
     f=$(hyprctl clients -j 2>/dev/null | jq -r --arg a "$addr" '.[] | select(.address == $a) | (.fullscreen // 0)')
@@ -93,10 +93,8 @@ if in_group; then
     in_group && { say "FAILED: still in a group; not floating it (that would float the whole group)"; exit 0; }
 fi
 
-if is_floating && ! in_group && ! is_fullscreen_quick; then
-    say "already floating (window rule worked)"
-    exit 0
-fi
+# (Already floating from a window rule? Still go on: it gets sized and placed beside the panel,
+# and pinned / sent to its special workspace, below.)
 
 # New windows can open fullscreen/maximized; Hyprland refuses to float, resize or move
 # those ("Window is fullscreen"), so take it out of that state first.

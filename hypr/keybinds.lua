@@ -77,7 +77,7 @@ B("SUPER + SHIFT + Print",  exec(dir .. "/tvshot.sh --full --edit"),  { locked =
 -- Lock
 local lock = dir .. "/tvfx.sh lock"     -- "TV off" animation (if enabled), then hyprlock
 B("XF86PowerOff", exec(lock), { locked = true })
-B(m .. " + L",    exec(lock), { repeating = true, locked = true })
+B(m .. " + L",    exec(lock), { locked = true })
 
 -- Media and volume
 B(m .. " + SPACE",         exec("playerctl play-pause"), { locked = true })
@@ -91,8 +91,9 @@ B("XF86AudioLowerVolume",  exec("wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-; " ..
 B("XF86AudioRaiseVolume",  exec("wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+; " .. dir .. "/tvfx.sh osd volume"), { repeating = true, locked = true })
 
 -- Apps
-B(m .. " + F",      exec("firefox"))
-B(m .. " + E",      exec("dolphin"))
+-- Browser and file manager: yours first, then whatever this machine has.
+B(m .. " + F",      exec("if command -v firefox >/dev/null; then firefox; elif [ -n \"$BROWSER\" ]; then $BROWSER; else xdg-open https://; fi"))
+B(m .. " + E",      exec("for f in dolphin nautilus thunar nemo pcmanfm; do command -v $f >/dev/null && exec $f; done; xdg-open ~"))
 B(m .. " + RETURN", exec(dir .. "/tvkitty.sh --mine"))
 
 -- Serpantinum widget keys, mapped to native equivalents
@@ -105,7 +106,7 @@ B(m .. " + SHIFT + E", function()
 end)
 B(m .. " + R", exec('hyprctl reload; setsid -f "' .. dir .. '/tvpanel-start.sh"'))        -- reload
 B(m .. " + D", exec(dir .. "/tvlauncher.sh"))                                               -- launcher (icons + categories)
-B(m .. " + C", exec("pkill wofi || { command -v cliphist >/dev/null && cliphist list | wofi --dmenu | cliphist decode | wl-copy; }")) -- clipboard
+B(m .. " + C", exec("pkill wofi || { command -v cliphist >/dev/null && cliphist list | wofi --dmenu --style \"${XDG_RUNTIME_DIR:-/tmp}/hypr-tv-wofi.css\" | cliphist decode | wl-copy; }")) -- clipboard
 B(m .. " + B", exec(dir .. "/tvfloat.sh tvsystem 1000 650 " .. dir .. "/tvkitty.sh --class tvsystem -e btop"))                                       -- system
 B(m .. " + N", exec(dir .. "/tvfloat.sh tvnet 900 600 " .. dir .. "/tvkitty.sh --class tvnet -e nmtui"))                                         -- network
 B(m .. " + V", exec("pavucontrol"))                                                          -- volume

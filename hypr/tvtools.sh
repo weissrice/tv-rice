@@ -136,7 +136,7 @@ t_emoji() {
 
 # ------------------------------------------------------------------ main
 if [ "${1:-}" = emoji ]; then
-    sed "s/@ACCENT@/#$(get accent)/g" "$DIR/wofi.css" > "$RT/hypr-tv-wofi.css"
+    [ -r "$RT/hypr-tv-wofi.css" ] || "$DIR/tvtheme.sh" all
     t_emoji; exit 0
 fi
 
@@ -159,7 +159,7 @@ while :; do
         3) t_sleep ;;
         4) t_calc ;;
         5) t_notes ;;
-        6) sed "s/@ACCENT@/#$(get accent)/g" "$DIR/wofi.css" > "$RT/hypr-tv-wofi.css"
+        6) [ -r "$RT/hypr-tv-wofi.css" ] || "$DIR/tvtheme.sh" all
            ui_done; t_emoji; exit 0 ;;
     esac
 done

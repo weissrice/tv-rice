@@ -93,6 +93,8 @@ save_open() { printf '%s\n' "${!OPEN[@]}" > "$OPENF"; }
 MODES="auto"
 _m=$(hyprctl monitors -j 2>/dev/null | jq -r '([.[] | select(.focused)][0] // .[0]).availableModes // [] | map(sub("Hz$"; "")) | unique | sort_by(split("@") | (.[1] | tonumber)) | reverse | join(",")' 2>/dev/null)
 [ -n "$_m" ] && MODES="auto,$_m"
+# The mode belongs to this monitor only (another monitor may not have it).
+MODE_OUT=$(hyprctl monitors -j 2>/dev/null | jq -r '([.[] | select(.focused)][0] // .[0]).name // empty' 2>/dev/null)
 
 # Update status: "<current>|<latest>|<checked epoch>|<backups>"
 U_CUR="?"; U_LATEST="-"; U_CHECKED=0; U_BACKUPS=0
@@ -219,7 +221,9 @@ step() { # step <+1|-1>: change the selected value
             local idx=0 j
             for j in "${!opts[@]}"; do [ "${opts[$j]}" = "$c" ] && idx=$j; done
             idx=$(( (idx + $1 + ${#opts[@]}) % ${#opts[@]} ))
-            cset "$k" "${opts[$idx]}"; changed "" ;;
+            cset "$k" "${opts[$idx]}"
+            [ "$k" = mode ] && cset mode_output "$MODE_OUT"
+            changed "" ;;
         cat)
             local kk=${IT_K[$i]}
             if [ -n "${OPEN[$kk]-}" ]; then unset "OPEN[$kk]"; else OPEN[$kk]=1; fi
@@ -249,7 +253,8 @@ accent_from_wallpaper() {
     cset accent "$c"
     cset frame "$(printf '%02x%02x%02x' $((0x${c:0:2} * 55 / 100)) $((0x${c:2:2} * 55 / 100)) $((0x${c:4:2} * 55 / 100)))"
     UO=$(rgb "$c")
-    changed "accent #$c from the wallpaper"
+    cset wall_colors no      # a picked accent stays (otherwise the next wallpaper change replaces it)
+    changed "accent #$c from the wallpaper (colors from wallpaper: off)"
 }
 
 doctor() {
