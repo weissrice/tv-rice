@@ -53,8 +53,8 @@ Not available in the TV rice (Serpantinum widgets): SUPER + Q (music), SUPER + W
 Panel (mouse)
   Channels                           click: go to workspace, scroll: next/previous
   CPU / RAM                          click: open btop
-  VOL                                click: mute, scroll: volume
-  BRI                                scroll: brightness
+  VOL                                drag/click bar: set, label: mute, scroll: ±5
+  BRI                                drag/click bar: set, scroll: ±5
   Player name                        click: switch player
   Progress bar                       click: seek, scroll: skip 5 s
   Media buttons                      previous / play-pause / next, shuffle, repeat

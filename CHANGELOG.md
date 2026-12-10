@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.9.0
+- Panel VOL and BRI bars are sliders: click anywhere on a bar to jump there, or hold and
+  drag (the pointer becomes a resize arrow over them). Dragging past the left end gives 0%,
+  past the right end 100%. Volume unmutes when you drag it; brightness never goes below 5%.
+  The on-screen volume/brightness bar follows along. Clicking the VOL label still mutes,
+  and scrolling still steps by 5%.
+
 ## 1.8.0
 - TV guide (SUPER+G, or GUIDE on the remote): every channel with its name and what's on it
   (its open windows, colored by app, the focused one marked ●). Arrow keys or the mouse;

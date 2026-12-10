@@ -4,8 +4,8 @@
 # Mouse:
 #   Channels      click = go to workspace, scroll = next/previous workspace
 #   CPU / RAM     click = open btop
-#   VOL           click = mute, scroll = volume
-#   BRI           scroll = brightness
+#   VOL           click/drag the bar = set volume, click label = mute, scroll = ±5
+#   BRI           click/drag the bar = set brightness, scroll = ±5
 #   Player name   click = switch to the next media player
 #   Progress bar  click = seek there, scroll = skip 5 s
 #   Buttons       previous / play-pause / next, shuffle, repeat
@@ -113,8 +113,7 @@ mouse_reader() {
             case "$ch" in M|m) break ;; esac
             s+=$ch
         done
-        [ "$ch" = M ] || continue
-        echo "mouse ${s//;/ }"
+        if [ "$ch" = M ]; then echo "mouse ${s//;/ }"; else echo "mouseup ${s//;/ }"; fi
     done
 }
 MOUSE=""
@@ -636,10 +635,11 @@ render() {
         else
             bar v "$vol" "$BW"; printf -v x '%3d' "$vol"; L "  ${M}VOL${X} ${G}${v}${X} ${x}%"
         fi
-        region 1 "$W" vol
+        region 1 6 vol; region 7 $((6 + BW)) "volbar 7 $BW"; region $((7 + BW)) "$W" vol
     fi
     if [ -n "$bri" ]; then
-        bar v "$bri" "$BW"; printf -v x '%3d' "$bri"; L "  ${M}BRI${X} ${Y}${v}${X} ${x}%"; region 1 "$W" bri
+        bar v "$bri" "$BW"; printf -v x '%3d' "$bri"; L "  ${M}BRI${X} ${Y}${v}${X} ${x}%"
+        region 1 6 bri; region 7 $((6 + BW)) "bribar 7 $BW"; region $((7 + BW)) "$W" bri
     fi
     if [ -n "$batp" ]; then
         local bs=" "
@@ -850,6 +850,13 @@ act_on() { # act_on <button> <action...>
             esac
             "$DIR/tvfx.sh" osd volume &
             read_vol ;;
+        volbar|bribar)
+            case "$b" in
+                0)  drag=${a%bar}; drag_c1=$1; drag_w=$2; drag_osd=0
+                    [ "$drag" = vol ] && [ -n "$mute" ] && wpctl set-mute @DEFAULT_AUDIO_SINK@ 0 >/dev/null 2>&1
+                    drag_to "$mx"; drag_apply ;;
+                *)  act_on "$b" "${a%bar}" ;;
+            esac ;;
         bri)
             case "$b" in
                 64) brightnessctl -q set +5% >/dev/null 2>&1 ;;
@@ -886,6 +893,40 @@ act_on() { # act_on <button> <action...>
     esac
 }
 
+# ---------------------------------------------------------------- slider drag
+# Press on a VOL/BRI bar starts a drag; moving with the button held sets the value
+# under the pointer; releasing ends it. Values are applied once per input batch.
+drag=""; drag_c1=0; drag_w=1; drag_val=-1; drag_pending=0; drag_osd=0
+drag_to() { # drag_to <col>: value for that column (cell k filled up to and including it)
+    local k=$(($1 - drag_c1)) v
+    if ((k < 0)); then v=0
+    elif ((k >= drag_w)); then v=100
+    else v=$((((k + 1) * 100 + drag_w - 1) / drag_w))
+    fi
+    [ "$drag" = bri ] && ((v < 5)) && v=5          # never black out the screen
+    ((v == drag_val)) && return
+    drag_val=$v; drag_pending=1; dirty=1
+    if [ "$drag" = vol ]; then vol=$v; mute=""; else bri=$v; fi
+}
+drag_apply() {
+    ((drag_pending)) || return
+    drag_pending=0
+    if [ "$drag" = vol ]; then wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ "${drag_val}%" >/dev/null 2>&1
+    else brightnessctl -q set "${drag_val}%" >/dev/null 2>&1; fi
+    if ((now_us - drag_osd >= 150000)); then     # the on-screen bar, at most ~7 times a second
+        drag_osd=$now_us
+        if [ "$drag" = vol ]; then "$DIR/tvfx.sh" osd volume & else "$DIR/tvfx.sh" osd brightness & fi
+    fi
+}
+drag_end() {
+    [ -n "$drag" ] || return
+    drag_apply
+    if [ "$drag" = vol ]; then "$DIR/tvfx.sh" osd volume &
+    else "$DIR/tvfx.sh" osd brightness &
+    fi
+    drag=""; drag_val=-1; dirty=1
+}
+
 mx=0
 region_at() { # region_at <col> <row> -> sets HIT to "c1 c2 action..." or ""
     local r a c1 c2 rest
@@ -899,11 +940,16 @@ region_at() { # region_at <col> <row> -> sets HIT to "c1 c2 action..." or ""
 click() { # click <button> <col> <row>
     local b=$1 c1 c2 rest
     mx=$2
+    if [ -n "$drag" ]; then
+        if ((b == 32)); then drag_to "$2"; return; fi   # moved with the left button held
+        ((b >= 33 && b < 64)) && drag_end                # moved with no button: release was missed
+    fi
     region_at "$2" "$3"
     if ((b >= 32 && b < 64)); then
         # Mouse moved: show a hand pointer over clickable things (no redraw needed).
         local want=default
         [ -n "$HIT" ] && want=pointer
+        [[ $HIT == *bar\ * ]] && want=ew-resize
         if [ "$want" != "$hover" ]; then hover=$want; printf '\e]22;%s\e\\' "$want"; fi
         return
     fi
@@ -921,6 +967,7 @@ handle() {
             local _ b x y
             read -r _ b x y <<<"$1"
             [[ $b =~ ^[0-9]+$ && $x =~ ^[0-9]+$ && $y =~ ^[0-9]+$ ]] && click "$b" "$x" "$y" ;;
+        mouseup\ *) drag_end ;;
         activewindow\>\>*)
             local rest=${1#activewindow>>}
             win_title=${rest#*,}
@@ -939,7 +986,7 @@ while :; do
     if ((EPOCHSECONDS != last_tick)); then
         last_tick=$EPOCHSECONDS
         x=$(tput cols 2>/dev/null); [[ $x =~ ^[0-9]+$ ]] && W=$x
-        read_cpu; read_mem; read_vol; read_bat; read_bri; read_latest; read_media; read_rec; read_timers
+        read_cpu; read_mem; [ -z "$drag" ] && { read_vol; read_bri; }; read_bat; read_latest; read_media; read_rec; read_timers
         if ((EPOCHSECONDS - slow_tick >= 5)); then
             slow_tick=$EPOCHSECONDS
             [ "$SHOW_NET" != no ] && read_net
@@ -987,6 +1034,7 @@ while :; do
         dirty=0
         handle "$line"
         while read -r -t 0.01 -u 3 line; do handle "$line"; done
+        drag_apply
         ((dirty)) && full=1
     fi
 done
