@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.10.2
+- Wallpaper picker: fixed thumbnails that never showed up (only the first row, or none, after
+  the window was resized or scrolled). Kitty's full screen clear also drops picture data, so
+  redraws now clear without it and re-send each thumbnail.
+- Closing the picker while it makes thumbnails no longer leaves half-made ones behind, and
+  thumbnails finished by an earlier picker show up straight away.
+
 ## 1.10.1
 - Wallpaper picker is much faster with big folders: the thumbnails on screen are made
   first (and again first after you scroll), JPEGs are decoded at a reduced size, and it

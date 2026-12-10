@@ -96,12 +96,14 @@ make_thumbs() { # make missing thumbnails in the background, what's on screen fi
         for e in "${todo[@]}"; do
             src=${e%%$'\t'*}; dst=${e#*$'\t'}
             [ -s "$dst" ] && continue
-            [ -e "$dst.part" ] && continue      # an earlier batch is already making it
-            ( : > "$dst.part"
-              # jpeg:size lets the JPEG decoder read the picture at a fraction of its size (much faster)
-              nice "$MAGICK" -define jpeg:size=640x360 "${src}[0]" -auto-orient -thumbnail '320x180^' \
-                  -gravity center -extent 320x180 -strip "png:$dst.part" 2>/dev/null \
-                  && mv -f "$dst.part" "$dst" || rm -f "$dst.part" ) &
+            # an earlier batch is already making it (a .part older than 30 s is left over: redo it)
+            [ -e "$dst.part" ] && [ -n "$(find "$dst.part" -newermt '-30 seconds' 2>/dev/null)" ] && continue
+            # Own session (setsid) and "sh -c": closing the picker or its window doesn't stop it halfway.
+            # jpeg:size lets the JPEG decoder read the picture at a fraction of its size (much faster).
+            nice setsid sh -c ': > "$3.part"
+                "$1" -define jpeg:size=640x360 "$2[0]" -auto-orient -thumbnail "320x180^" \
+                    -gravity center -extent 320x180 -strip "png:$3.part" 2>/dev/null \
+                    && mv -f "$3.part" "$3" || rm -f "$3.part"' _ "$MAGICK" "$src" "$dst" &
             while (($(jobs -rp | wc -l) >= JOBS)); do wait -n; done
         done
         wait
@@ -169,11 +171,11 @@ tile() { # tile <index>: picture (or placeholder) + frame
         dir) msgt="󰉋" ;;
         img)
             if [ -n "$th" ] && [ -s "$th" ]; then
-                if [ "${SENT[$id]:-}" != "$th" ]; then
-                    printf '\e_Ga=t,t=f,f=100,i=%d,q=2;%s\e\\' "$id" "$(printf '%s' "$th" | base64 -w0)"
-                    SENT[$id]=$th
-                fi
-                printf '\e[%d;%dH\e_Ga=p,i=%d,p=1,c=%d,r=%d,C=1,z=1,q=2\e\\' $((SY + 1)) $((SX + 1)) "$id" "$TW" "$TH"
+                # Send and place it every time (a=T): kitty may drop image data it isn't showing,
+                # and re-sending a small thumbnail is cheap.
+                printf '\e[%d;%dH\e_Ga=T,t=f,f=100,i=%d,p=1,c=%d,r=%d,C=1,z=1,q=2;%s\e\\' $((SY + 1)) $((SX + 1)) \
+                    "$id" "$TW" "$TH" "$(printf '%s' "$th" | base64 -w0)"
+                SENT[$id]=$th
             elif [ -n "$MAGICK" ]; then msgt="…"
             else msgt="no preview"
             fi ;;
@@ -187,7 +189,8 @@ tile() { # tile <index>: picture (or placeholder) + frame
 
 draw() {
     local n=${#NAMES[@]} i last
-    printf '\e_Ga=d,d=a,q=2\e\\\e[H\e[2J'
+    # Clear with ESC[J, not ESC[2J: kitty's full clear also throws away the image data.
+    printf '\e_Ga=d,d=a,q=2\e\\\e[H\e[J'
     local path=${WD/#$HOME/\~}
     ((${#path} > UI_COLS - 20)) && path="…${path: -$((UI_COLS - 21))}"
     printf ' %s▌ %sWALLPAPER%s  %s%s%s\e[K\n' "$UO" "$UB" "$UX" "$UM" "$path" "$UX"
@@ -291,13 +294,12 @@ while :; do
         fi
         # Scrolled while thumbnails are still being made: put the new view first.
         [ -n "$gen_pid" ] && ((top != gen_top)) && make_thumbs
-        if [ -n "$gen_pid" ]; then
-            last=$(( (top + NR) * NC )); ((last > ${#NAMES[@]})) && last=${#NAMES[@]}
-            for ((i = top * NC; i < last; i++)); do
-                [ "${KINDS[$i]}" = img ] && [ -s "${THUMB[$i]}" ] && [ "${SENT[$((i + 1))]:-}" != "${THUMB[$i]}" ] && tile "$i"
-            done
-            kill -0 "$gen_pid" 2>/dev/null || gen_pid=""
-        fi
+        # Draw thumbnails that became ready (from this picker or one opened before).
+        last=$(( (top + NR) * NC )); ((last > ${#NAMES[@]})) && last=${#NAMES[@]}
+        for ((i = top * NC; i < last; i++)); do
+            [ "${KINDS[$i]}" = img ] && [ "${SENT[$((i + 1))]:-}" != "${THUMB[$i]}" ] && [ -s "${THUMB[$i]}" ] && tile "$i"
+        done
+        [ -n "$gen_pid" ] && ! kill -0 "$gen_pid" 2>/dev/null && gen_pid=""
         continue
     fi
     [ -n "$msg" ] && { msg=""; status; }
