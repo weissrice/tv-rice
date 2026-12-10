@@ -9,8 +9,10 @@ exec 9>"${XDG_RUNTIME_DIR:-/tmp}/hypr-tv-panel-toggle.lock"
 flock -n 9 || exit 0
 
 if [ "$(get panel_hidden)" = yes ]; then put panel_hidden no; else put panel_hidden yes; fi
-"$DIR/tvfx.sh" nosignal off            # the new panel part decides again in a moment
-setsid -f "$DIR/tvpanel-start.sh"
+# (9>&-: what's started here must not inherit the lock. The hidden panel and the wallpaper keep
+# running, so they'd hold it forever and every later SUPER+P would think a toggle is running.)
+"$DIR/tvfx.sh" nosignal off 9>&-       # the new panel part decides again in a moment
+setsid -f "$DIR/tvpanel-start.sh" 9>&-
 
 # Wait until the screen space matches (panel gone / panel back), then refit the wallpaper.
 for _ in $(seq 40); do
@@ -19,4 +21,4 @@ for _ in $(seq 40); do
     else [ "${l:-0}" != 0 ] && break; fi
     sleep 0.1
 done
-"$DIR/tvapply.sh" fit
+"$DIR/tvapply.sh" fit 9>&-

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.15.1
+- Fixed SUPER+P only working once: the hidden panel and the wallpaper inherited the toggle's
+  lock and kept holding it, so the next press thought a toggle was still running.
+
 ## 1.15.0
 - Hide / show the side panel with SUPER+P (also Settings → Panel). Hidden, the TV screen gets
   the whole monitor and the wallpaper refits to it; it's remembered across logins.
