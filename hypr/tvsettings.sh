@@ -56,6 +56,7 @@ ITEMS=(
     "tog|osd_flip|Flip overlays (if upside down)|"
     "act|names|Channel names|"
     "cat|panel|Panel|"
+    "tog|panel_hidden|Hide the side panel (SUPER+P)|"
     "tog|show_net|Network row|"
     "tog|show_pwr|Power profile row|"
     "tog|show_msg|Notifications row|"

@@ -32,6 +32,7 @@ declare -A DEF=(
     [nosignal]=auto
     [wall_fit]=fit
     [wall_colors]=yes
+    [panel_hidden]=no
     [app_theme]=yes
     [show_net]=yes
     [show_pwr]=yes

@@ -149,6 +149,7 @@ B(m .. " + W", function()
         end
     end
 end)
+B(m .. " + P", exec(dir .. "/tvpanel-toggle.sh"))                                -- hide / show the panel
 B(m .. " + Z", exec(dir .. "/tvfloat.sh --pin tvremote 340 500 " .. dir .. "/tvkitty.sh --class tvremote -o font_size=11 " .. dir .. "/tvremote.sh"))  -- remote
 B(m .. " + grave", exec(dir .. "/tvdrop.sh"))                                               -- drop-down terminal
 B(m .. " + X", exec(dir .. "/tvfloat.sh tvtools 760 480 " .. dir .. "/tvkitty.sh --class tvtools -o font_size=10 " .. dir .. "/tvtools.sh"))  -- tools

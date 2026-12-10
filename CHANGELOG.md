@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.15.0
+- Hide / show the side panel with SUPER+P (also Settings → Panel). Hidden, the TV screen gets
+  the whole monitor and the wallpaper refits to it; it's remembered across logins.
+  Timers, pomodoro, the sleep timer and the "no signal" screen keep working while it's hidden
+  (an invisible part of the panel keeps running for them).
+
 ## 1.14.0
 Fixes from a code review (checked one by one before changing anything):
 - Panel: scrolling the progress bar of a PAUSED track no longer jumps to the end.

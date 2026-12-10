@@ -23,6 +23,12 @@ done
 # Anything still alive after 2 seconds gets a hard stop.
 pkill -9 -f -- "$DIR/tvpanel\.sh" 2>/dev/null
 
+# Hidden (SUPER+P): no window, just the invisible part that keeps timers, the sleep timer and
+# "no signal" working.
+if [ "$(get panel_hidden)" = yes ]; then
+    exec setsid "$DIR/tvpanel.sh" --headless >/dev/null 2>&1
+fi
+
 # Panel colors from the rice theme, on top of your kitty.conf (fonts kept).
 theme="${XDG_RUNTIME_DIR:-/tmp}/hypr-tv-kitty.conf"
 [ -r "$theme" ] || "$DIR/tvtheme.sh" kitty

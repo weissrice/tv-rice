@@ -86,6 +86,8 @@ wall_monitors() { # -> lines "name W H l" in pixels (l = panel width); waits up 
     command -v hyprctl >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 || return 1
     for i in $(seq 40); do
         mons=$(hyprctl monitors -j 2>/dev/null) || return 1
+        # (hidden panel: it takes no space, nothing to wait for)
+        [ "$(get panel_hidden)" = yes ] && break
         jq -e 'any(.[]; .reserved[0] > 0)' <<<"$mons" >/dev/null 2>&1 && break
         sleep 0.1
     done

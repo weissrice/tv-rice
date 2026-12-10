@@ -10,6 +10,9 @@
 #   Progress bar  click = seek there, scroll = skip 5 s
 #   Buttons       previous / play-pause / next, shuffle, repeat
 #   Update notice click = open the updater
+#
+# tvpanel.sh --headless: no window, nothing drawn. Runs while the panel is hidden (SUPER+P),
+# so timers, pomodoro, the sleep timer and "no signal" keep working.
 #   Date          click = calendar popup
 #   ● REC         click = stop recording
 #   NET           click = network settings      PWR  click = next power profile
@@ -490,6 +493,7 @@ eq_stop() {
 
 # Called once a second: run cava while playing, stop it 3 s after playback stops.
 eq_manage() {
+    [ -n "$HEADLESS" ] && return
     [ -n "$EQ_ON" ] || return
     if [ -n "$P" ] && [ "$m_status" = Playing ]; then
         eq_idle_since=0
@@ -594,7 +598,9 @@ tm() { # tm <var> <microseconds>
 sec() { L "${O}▌ ${BD}$1${X}${2:+  ${M}$2${X}}"; }
 
 # ---------------------------------------------------------------- render
+HEADLESS=""; [ "${1:-}" = --headless ] && HEADLESS=1
 render() {
+    [ -n "$HEADLESS" ] && return
     buf=$'\e[H'; R=0; RG=(); marq=""
     local IW=$((W - 4)) BW=$((W - 14)) t v x n lbl col
     ((BW < 4)) && BW=4
@@ -1009,7 +1015,7 @@ handle() {
 now_us=${EPOCHREALTIME//[.,]/}
 winch=1
 trap 'winch=1' WINCH        # panel width: asked again only when it changes
-slow_worker &
+[ -n "$HEADLESS" ] || slow_worker &
 read_window
 full=1
 last_full=0
@@ -1018,7 +1024,8 @@ while :; do
     if ((EPOCHSECONDS != last_tick)); then
         last_tick=$EPOCHSECONDS
         if ((winch)); then winch=0; x=$(tput cols 2>/dev/null); [[ $x =~ ^[0-9]+$ ]] && W=$x; fi
-        read_cpu; read_mem; [ -z "$drag" ] && { read_vol; read_bri; }; read_bat; read_media; read_rec; read_timers
+        if [ -n "$HEADLESS" ]; then read_timers    # hidden: only what does something on its own
+        else read_cpu; read_mem; [ -z "$drag" ] && { read_vol; read_bri; }; read_bat; read_media; read_rec; read_timers; fi
         if ((EPOCHSECONDS - slow_tick >= 5)); then
             slow_tick=$EPOCHSECONDS
             read_latest

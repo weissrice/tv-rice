@@ -33,6 +33,7 @@ TV rice
                                      calculator, notes, emoji picker
   SUPER + G                          TV guide: every channel and what's on it (again to close)
   SUPER + W                          wallpaper picker: Enter/click to set, e to zoom/drag it (again to close)
+  SUPER + P                          hide / show the side panel
   SUPER + Z                          on-screen remote
   SUPER + `                          drop-down terminal (press again to hide)
   SUPER + R                          reload config and panel

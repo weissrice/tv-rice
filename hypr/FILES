@@ -35,6 +35,7 @@ tvmedia-debug.sh
 tvnotif.sh
 tvpalette.sh
 tvpanel-start.sh
+tvpanel-toggle.sh
 tvpanel.sh
 tvremote.sh
 tvsettings.sh

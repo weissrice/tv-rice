@@ -3,6 +3,7 @@
 #   tvapply.sh start   at login: wallpaper, night light
 #   tvapply.sh wallpaper   (re)start the wallpaper and its colors (the SUPER+W picker uses this)
 #   tvapply.sh colors      just redo the colors from the wallpaper
+#   tvapply.sh fit         just refit the wallpaper (after hiding / showing the panel)
 #   tvapply.sh apply   after changing settings: reload Hyprland, restart the panel too
 . "$(dirname "$(readlink -f "$0")")/lib.sh"
 . "$DIR/wallcompose.sh"
@@ -132,6 +133,8 @@ case "${1:-}" in
         wall_colors full ;;
     colors)
         wall_colors full ;;
+    fit)
+        wallpaper ;;            # just refit (the panel was hidden / shown)
     apply)
         "$DIR/tvtheme.sh" all
         makoctl reload
