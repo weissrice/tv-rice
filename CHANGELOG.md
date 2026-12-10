@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.9.1
+- Wallpaper fix: it used to need swaybg and silently showed nothing without it. Now it uses
+  swaybg, or awww / swww if that's what you have, and tells you if none is installed.
+  swaybg is now a required package (install.sh and Doctor).
+- "Empty channel" has a new default, auto: your wallpaper when one is set, the NO SIGNAL
+  picture only when there's none. off / logo / bars still work as before.
+- The NO SIGNAL plaque moves every 4 seconds instead of every 1.5.
+
 ## 1.9.0
 - Panel VOL and BRI bars are sliders: click anywhere on a bar to jump there, or hold and
   drag (the pointer becomes a resize arrow over them). Dragging past the left end gives 0%,

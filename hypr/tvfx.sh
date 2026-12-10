@@ -13,6 +13,16 @@
 # and make sure the runner is going; the runner builds one combined shader whenever the
 # picture should change, and exits (restoring the normal shader) when nothing is showing.
 . "$(dirname "$(readlink -f "$0")")/lib.sh"
+
+ns_mode() { # "auto": the "no signal" picture only when there's no wallpaper to look at
+    local m wp
+    m=$(get nosignal)
+    if [ "$m" = auto ]; then
+        wp=$(get wallpaper); wp=${wp/#\~/$HOME}
+        if [ -n "$wp" ] && [ -f "$wp" ]; then m=off; else m=logo; fi
+    fi
+    echo "$m"
+}
 exec </dev/null
 SH="$DIR/shaders"
 RT="${XDG_RUNTIME_DIR:-/tmp}"
@@ -102,7 +112,7 @@ build() {
     # --- no signal (replaces the empty background of the TV screen)
     if [ "$NS" = 1 ]; then
         local mode bgx nsx nsy
-        mode=$(get nosignal)
+        mode=$(ns_mode)
         nsx=$(st_get ns_x); nsy=$(st_get ns_y); [ -n "$nsx" ] || { nsx=0.5; nsy=0.5; }
         local S=$(( H / 120 )); ((S < 4)) && S=4
         local tw=$(( (9 * 6 - 1) * S )) th=$(( 7 * S ))
@@ -259,14 +269,14 @@ run() {
         [ -n "$STATIC_SEED" ] && STATIC_SEED="${STATIC_SEED:0:1}.${STATIC_SEED:1}"
         (( t < $(st_get osd_until || echo 0) + 0 )) 2>/dev/null && OSD=$(st_get osd_text)
         (( t < $(st_get bar_until || echo 0) + 0 )) 2>/dev/null && BAR=$(st_get bar)
-        [ "$(st_get nosignal)" = 1 ] && [ "$(get nosignal)" != off ] && NS=1
+        [ "$(st_get nosignal)" = 1 ] && [ "$(ns_mode)" != off ] && NS=1
         if [ -z "$STATIC_SEED$OSD$BAR$NS" ]; then
             restore
             exit 0
         fi
-        # Move the "no signal" plaque around slowly, like an idle TV.
+        # Move the "no signal" plaque every few seconds, like an idle TV.
         if [ -n "$NS" ]; then
-            tick=$(( t / 1500000 ))
+            tick=$(( t / 4000000 ))
             if [ "$(st_get ns_tick)" != "$tick" ]; then
                 st_set ns_tick "$tick"
                 st_set ns_x "$(awk -v s="$tick" 'BEGIN{x = (sin(s * 1.7) + 1) / 2; printf "%.3f", x}')"
@@ -343,7 +353,7 @@ cmd_osd() {
 }
 
 cmd_nosignal() {
-    if [ "$1" = on ] && [ "$(get nosignal)" != off ]; then
+    if [ "$1" = on ] && [ "$(ns_mode)" != off ]; then
         st_set mon "$(monitor_info)"
         st_set nosignal 1
         ensure_runner

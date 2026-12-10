@@ -7,9 +7,9 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DEST="${XDG_CONFIG_HOME:-$HOME/.config}/hypr-tv"
 
-REQUIRED=(hyprland mako hyprlock wofi kitty jq socat git playerctl grim slurp wl-clipboard brightnessctl ttf-jetbrains-mono-nerd)
+REQUIRED=(hyprland mako hyprlock wofi kitty jq socat git playerctl grim slurp wl-clipboard brightnessctl swaybg ttf-jetbrains-mono-nerd)
 OPTIONAL=(cava nwg-drawer wf-recorder hyprpicker tesseract tesseract-data-eng libpulse libnotify
-          swaybg imagemagick hyprsunset swappy cliphist pavucontrol btop pacman-contrib bluez-utils
+          imagemagick hyprsunset swappy cliphist pavucontrol btop pacman-contrib bluez-utils
           libqalculate sound-theme-freedesktop)
 
 if command -v pacman >/dev/null 2>&1; then
