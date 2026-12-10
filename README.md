@@ -79,15 +79,11 @@ So you can pick "Hyprland (TV)" at the login screen instead of using a TTY. This
 file system-wide (needs sudo); remove it to undo.
 
 ```sh
-sudo tee /usr/share/wayland-sessions/hyprland-tv.desktop >/dev/null <<'EOF'
-[Desktop Entry]
-Name=Hyprland (TV)
-Comment=Hyprland with the TV rice
-Exec=sh -c 'exec start-hyprland -- --config "$HOME/.config/hypr-tv/hyprland.lua"'
-Type=Application
-DesktopNames=Hyprland
-EOF
+printf '%s\n' '[Desktop Entry]' 'Name=Hyprland (TV)' 'Comment=Hyprland with the TV rice' "Exec=sh -c 'exec start-hyprland -- --config \"\$HOME/.config/hypr-tv/hyprland.lua\"'" 'Type=Application' 'DesktopNames=Hyprland' | sudo tee /usr/share/wayland-sessions/hyprland-tv.desktop >/dev/null
 ```
+
+(Works in bash and fish.) Check it with `cat /usr/share/wayland-sessions/hyprland-tv.desktop`:
+the `Exec=` line should still say `$HOME` literally; it's filled in when you log in.
 
 Most login screens (SDDM, GDM, greetd greeters) list sessions from that folder. If yours
 doesn't show it, start it from a TTY as in step 3.
