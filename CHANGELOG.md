@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.10.1
+- Wallpaper picker is much faster with big folders: the thumbnails on screen are made
+  first (and again first after you scroll), JPEGs are decoded at a reduced size, and it
+  uses one job per CPU core (up to 8). Opened thumbnails are cached, so the next time
+  it's instant.
+- The picker opens scrolled to your current wallpaper (it was selected but off-screen).
+
 ## 1.10.0
 - Wallpaper picker on SUPER+W (press again to close), also in settings: a grid of
   thumbnails of your wallpaper folder. Arrows/mouse to move, Enter or a second click to set

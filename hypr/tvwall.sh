@@ -25,7 +25,9 @@ for d in "$(dirname "$CUR" 2>/dev/null)" "$(get wall_dir)" "$HOME/Pictures/Wallp
     [ -n "$d" ] && [ -d "$d" ] && { WD=$d; break; }
 done
 
-NAMES=(); KINDS=(); THUMB=()      # KINDS: up dir img
+NAMES=(); KINDS=(); THUMB=(); SRC=()   # KINDS: up dir img
+JOBS=$(nproc 2>/dev/null || echo 4); ((JOBS > 8)) && JOBS=8; ((JOBS < 2)) && JOBS=2
+gen_top=-1
 sel=0; top=0; msg=""; gen_pid=""; IMG_GEN=0
 TW=26; TH=7; NC=1; NR=1
 
@@ -37,12 +39,12 @@ thumb_for() { # thumb_for <path> <mtime> -> sets TF (plain characters only: Imag
 
 load_dir() {
     local f base ext
-    NAMES=(); KINDS=(); THUMB=()
-    [ "$WD" != / ] && { NAMES+=(".."); KINDS+=(up); THUMB+=(""); }
+    NAMES=(); KINDS=(); THUMB=(); SRC=()
+    [ "$WD" != / ] && { NAMES+=(".."); KINDS+=(up); THUMB+=(""); SRC+=(""); }
     shopt -s nullglob
     for f in "$WD"/*/; do
         base=${f%/}; base=${base##*/}
-        NAMES+=("$base"); KINDS+=(dir); THUMB+=("")
+        NAMES+=("$base"); KINDS+=(dir); THUMB+=(""); SRC+=("")
     done
     local imgs=()
     for f in "$WD"/*; do
@@ -51,11 +53,11 @@ load_dir() {
         case "$ext" in png|jpg|jpeg|webp|bmp|gif|avif|jxl|tif|tiff) imgs+=("$f") ;; esac
     done
     shopt -u nullglob
-    local list=() mt p
+    local mt p
     if ((${#imgs[@]})); then
         while IFS=$'\t' read -r mt p; do
-            NAMES+=("${p##*/}"); KINDS+=(img)
-            if [ -n "$MAGICK" ]; then thumb_for "$p" "$mt"; THUMB+=("$TF"); list+=("$p"$'\t'"$TF")
+            NAMES+=("${p##*/}"); KINDS+=(img); SRC+=("$p")
+            if [ -n "$MAGICK" ]; then thumb_for "$p" "$mt"; THUMB+=("$TF")
             elif [[ ${p,,} == *.png ]]; then THUMB+=("$p")       # kitty can show PNGs as they are
             else THUMB+=("")
             fi
@@ -67,24 +69,40 @@ load_dir() {
     for i in "${!NAMES[@]}"; do
         [ "${KINDS[$i]}" = img ] && [ "$WD/${NAMES[$i]}" = "$CUR" ] && { sel=$i; break; }
     done
-    make_thumbs "${list[@]}"
+    top=$((sel / NC - NR / 2)); ((top < 0)) && top=0   # open scrolled to the current wallpaper
+    local maxtop=$(( (${#NAMES[@]} + NC - 1) / NC - NR )); ((maxtop < 0)) && maxtop=0
+    ((top > maxtop)) && top=$maxtop
+    gen_top=-1
+    make_thumbs
     IMG_GEN=$((IMG_GEN + 1))
     printf '\e_Ga=d,d=A,q=2\e\\'      # drop the previous folder's pictures from kitty
     SENT=()
 }
 
-make_thumbs() { # make missing thumbnails, 4 at a time, in the background
+make_thumbs() { # make missing thumbnails in the background, what's on screen first
+    [ -n "$MAGICK" ] || return
     [ -n "$gen_pid" ] && kill "$gen_pid" 2>/dev/null
-    gen_pid=""
-    local todo=() e
-    for e in "$@"; do [ -s "${e#*$'\t'}" ] || todo+=("$e"); done
+    gen_pid=""; gen_top=$top
+    local n=${#NAMES[@]} first=$((top * NC)) i order=() todo=()
+    # on screen, then further down, then back up
+    for ((i = first; i < n; i++)); do order+=("$i"); done
+    for ((i = first - 1; i >= 0; i--)); do order+=("$i"); done
+    for i in "${order[@]}"; do
+        [ "${KINDS[$i]}" = img ] && [ ! -s "${THUMB[$i]}" ] && todo+=("${SRC[$i]}"$'\t'"${THUMB[$i]}")
+    done
     ((${#todo[@]})) || return
     (
+        export MAGICK_THREAD_LIMIT=1          # one thread each, several pictures at once
         for e in "${todo[@]}"; do
             src=${e%%$'\t'*}; dst=${e#*$'\t'}
-            ( nice "$MAGICK" "${src}[0]" -auto-orient -thumbnail '480x270^' -gravity center -extent 480x270 \
-                  "png:$dst.part" 2>/dev/null && mv -f "$dst.part" "$dst" || rm -f "$dst.part" ) &
-            while (($(jobs -rp | wc -l) >= 4)); do wait -n; done
+            [ -s "$dst" ] && continue
+            [ -e "$dst.part" ] && continue      # an earlier batch is already making it
+            ( : > "$dst.part"
+              # jpeg:size lets the JPEG decoder read the picture at a fraction of its size (much faster)
+              nice "$MAGICK" -define jpeg:size=640x360 "${src}[0]" -auto-orient -thumbnail '320x180^' \
+                  -gravity center -extent 320x180 -strip "png:$dst.part" 2>/dev/null \
+                  && mv -f "$dst.part" "$dst" || rm -f "$dst.part" ) &
+            while (($(jobs -rp | wc -l) >= JOBS)); do wait -n; done
         done
         wait
     ) </dev/null >/dev/null 2>&1 &
@@ -265,12 +283,14 @@ load_dir
 draw
 last_cols=$UI_COLS; last_rows=$UI_ROWS
 while :; do
-    if ! ui_read_event 0.4; then
+    if ! ui_read_event 0.2; then
         # Idle: pick up a resize, and any thumbnails that finished in the meantime.
         ui_size
         if ((UI_COLS != last_cols || UI_ROWS != last_rows)); then
             last_cols=$UI_COLS; last_rows=$UI_ROWS; layout; move_to "$sel"; draw; continue
         fi
+        # Scrolled while thumbnails are still being made: put the new view first.
+        [ -n "$gen_pid" ] && ((top != gen_top)) && make_thumbs
         if [ -n "$gen_pid" ]; then
             last=$(( (top + NR) * NC )); ((last > ${#NAMES[@]})) && last=${#NAMES[@]}
             for ((i = top * NC; i < last; i++)); do
