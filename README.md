@@ -37,6 +37,7 @@ Doctor page that lists missing packages. Values live in `settings.conf`.
 - SUPER+X: timer, pomodoro, stopwatch, sleep timer, calculator, notes, emoji picker.
 - SUPER+Z: on-screen remote (channels, volume, audio output, power).
 - SUPER+`: drop-down terminal.
+- SUPER+G: TV guide, every channel and what's on it; click a window to jump to it.
 
 ## On-screen display
 

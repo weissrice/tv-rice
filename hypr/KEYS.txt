@@ -31,6 +31,7 @@ TV rice
   SUPER + S                          settings and updates (press again to close)
   SUPER + X                          tools: timer, pomodoro, stopwatch, sleep timer,
                                      calculator, notes, emoji picker
+  SUPER + G                          TV guide: every channel and what's on it (again to close)
   SUPER + Z                          on-screen remote
   SUPER + `                          drop-down terminal (press again to hide)
   SUPER + R                          reload config and panel

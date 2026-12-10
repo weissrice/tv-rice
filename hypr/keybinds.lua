@@ -120,6 +120,17 @@ B(m .. " + S", function()
         end
     end
 end)
+-- TV guide (SUPER+G, press again to close)
+local guide_pat = "hypr-tv/[t]vlistings\\.sh"
+B(m .. " + G", function()
+    return function()
+        if running(guide_pat) then
+            hl.exec_cmd("pkill -f '" .. guide_pat .. "'")
+        else
+            hl.exec_cmd(dir .. "/tvfloat.sh tvlistings 1500 820 " .. dir .. "/tvkitty.sh --class tvlistings -o font_size=11 " .. dir .. "/tvlistings.sh")
+        end
+    end
+end)
 B(m .. " + Z", exec(dir .. "/tvfloat.sh --pin tvremote 340 500 " .. dir .. "/tvkitty.sh --class tvremote -o font_size=11 " .. dir .. "/tvremote.sh"))  -- remote
 B(m .. " + grave", exec(dir .. "/tvdrop.sh"))                                               -- drop-down terminal
 B(m .. " + X", exec(dir .. "/tvfloat.sh tvtools 760 480 " .. dir .. "/tvkitty.sh --class tvtools -o font_size=10 " .. dir .. "/tvtools.sh"))  -- tools

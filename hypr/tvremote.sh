@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # On-screen remote (SUPER+Z). Click the buttons, or use the keys shown in brackets:
 #   0-9 channel   ↑/↓ channel up/down   ←/→ volume   m mute   i input (audio output)
-#   p power (lock)   s menu (settings)   t tools   q/Esc close
+#   p power (lock)   g guide   s menu (settings)   t tools   q/Esc close
 . "$(dirname "$(readlink -f "$0")")/lib.sh"
 . "$DIR/lib-ui.sh"
 G=$'\e[38;2;106;153;85m'; K=$'\e[48;2;26;20;17m'
@@ -59,7 +59,7 @@ draw() {
     L ""
     row_start; btn 3 "CH ▲" chup; btn 20 "VOL +" volup; row_end
     row_start; btn 3 "CH ▼" chdown; btn 20 "VOL −" voldown; row_end
-    row_start; btn 12 "MUTE" mute; row_end
+    row_start; btn 3 "GUIDE" guide; btn 20 "MUTE" mute; row_end
     L ""
     row_start; btn 3 "MENU" menu; btn 13 "TOOLS" tools; btn 24 "✕" close; row_end
     L ""
@@ -85,6 +85,7 @@ do_act() {
         input) next_sink ;;
         power) setsid -f "$DIR/tvfx.sh" lock </dev/null >/dev/null 2>&1 ;;
         menu) setsid -f "$DIR/tvfloat.sh" tvsettings 780 560 "$DIR/tvkitty.sh" --class tvsettings -o font_size=10 "$DIR/tvsettings.sh" </dev/null >/dev/null 2>&1 ;;
+        guide) setsid -f "$DIR/tvfloat.sh" tvlistings 1500 820 "$DIR/tvkitty.sh" --class tvlistings -o font_size=11 "$DIR/tvlistings.sh" </dev/null >/dev/null 2>&1 ;;
         tools) setsid -f "$DIR/tvfloat.sh" tvtools 760 480 "$DIR/tvkitty.sh" --class tvtools -o font_size=10 "$DIR/tvtools.sh" </dev/null >/dev/null 2>&1 ;;
         close) exit 0 ;;
     esac
@@ -122,7 +123,7 @@ while :; do
             case "$EV_CH" in
                 [1-9]) do_act "ch$EV_CH" ;; 0) do_act ch10 ;;
                 m) do_act mute ;; i) do_act input ;; p) do_act power ;;
-                s) do_act menu ;; t) do_act tools ;; q) exit 0 ;;
+                s) do_act menu ;; t) do_act tools ;; g) do_act guide ;; q) exit 0 ;;
             esac ;;
     esac
 done

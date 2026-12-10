@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.8.0
+- TV guide (SUPER+G, or GUIDE on the remote): every channel with its name and what's on it
+  (its open windows, colored by app, the focused one marked ●). Arrow keys or the mouse;
+  Enter / click jumps to that window, with the channel-change static and number. Refreshes
+  every 2 seconds. Press SUPER+G again to close.
+
 ## 1.7.0
 On screen
 - Channel number in the corner when you switch (size and position in settings), with the
