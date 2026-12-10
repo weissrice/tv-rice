@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.11.0
+- The wallpaper is fitted to the screen area beside the panel instead of the whole monitor,
+  so the panel no longer hides part of the picture. The aspect ratio is kept.
+  New setting (Appearance → Wallpaper fit):
+    fill    cover the area beside the panel (default; trims only what doesn't fit)
+    fit     the whole picture, with a dimmed blurred copy filling any gaps
+    screen  the old behavior (whole monitor, the panel covers the left part)
+  Each monitor gets its own image. They're cached, so switching back is instant.
+  Needs imagemagick (otherwise it falls back to "screen").
+
 ## 1.10.2
 - Wallpaper picker: fixed thumbnails that never showed up (only the first row, or none, after
   the window was resized or scrolled). Kitty's full screen clear also drops picture data, so

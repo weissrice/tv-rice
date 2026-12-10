@@ -31,6 +31,7 @@ ITEMS=(
     "text|frame|Frame color|^[0-9a-fA-F]{6}$::6 hex digits, e.g. 8a5a44"
     "act|wallpick|Choose wallpaper… (SUPER+W)|"
     "text|wallpaper|Wallpaper|.*::path to an image (Tab completes), blank for none"
+    "pick|wall_fit|Wallpaper fit|fill,fit,screen"
     "act|wpaccent|Accent from wallpaper|"
     "tog|theme_terms|Matching colors in terminals|"
     "cat|screen|Screen|"
