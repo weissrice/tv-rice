@@ -175,7 +175,7 @@ try("misc.on_focus_under_fullscreen", hl.config, { misc = { on_focus_under_fulls
 -- Popups never join a tab group (with SUPER+T groups, new windows normally join the
 -- focused group, and floating one would float the whole group).
 try("popups stay out of groups", hl.window_rule, { name = "tv-no-group",
-    match = { class = "^(tvsettings|tvguide|tvcal|tvnotif|tvsystem|tvnet|tvtools|tvremote|tvupdate|tvbt|tvdrop|tvlistings|tvwall)$" }, group = "barred deny" })
+    match = { class = "^(tvsettings|tvguide|tvcal|tvnotif|tvsystem|tvnet|tvtools|tvremote|tvupdate|tvbt|tvdrop|tvlistings|tvwall|tvemoji)$" }, group = "barred deny" })
 try("window rule tv-small", hl.window_rule, { name = "tv-small", match = { class = "^(tvsettings|tvguide)$" },
     float = true, center = true, size = { 780, 560 } })
 try("window rule tv-cal", hl.window_rule, { name = "tv-cal", match = { class = "^tvcal$" },
@@ -185,7 +185,7 @@ try("window rule tv-notif", hl.window_rule, { name = "tv-notif", match = { class
 -- The other popups float from the start too (tvfloat.sh then sizes and places them beside
 -- the panel), so they don't open tiled for a moment first.
 try("window rule tv-float", hl.window_rule, { name = "tv-float",
-    match = { class = "^(tvwall|tvlistings|tvtools|tvremote|tvupdate|tvbt|tvdrop)$" }, float = true, center = true })
+    match = { class = "^(tvwall|tvlistings|tvtools|tvremote|tvupdate|tvbt|tvdrop|tvemoji)$" }, float = true, center = true })
 try("window rule tv-tools", hl.window_rule, { name = "tv-tools", match = { class = "^(tvsystem|tvnet)$" },
     float = true, center = true, size = { 1000, 650 } })
 

@@ -268,7 +268,7 @@ doctor() {
         "cava|cava|equalizer|no" "nwg-drawer|nwg-drawer|app launcher|no" "wf-recorder|wf-recorder|screen recording|no"
         "hyprpicker|hyprpicker|color picker|no" "tesseract|tesseract tesseract-data-eng|text recognition|no"
         "pactl|libpulse|recording audio, remote INPUT|no" "notify-send|libnotify|messages|no"
-        "magick|imagemagick|wallpaper fit, thumbnails, colors|no" "matugen|matugen|wallpaper colors like Serpantinum (built-in fallback otherwise)|no" "hyprsunset|hyprsunset|night light|no"
+        "magick|imagemagick|wallpaper fit, thumbnails, colors|no" "matugen|matugen|wallpaper colors like Serpantinum (built-in fallback otherwise)|no" "wtype|wtype|emoji keyboard types into apps (otherwise copies)|no" "hyprsunset|hyprsunset|night light|no"
         "nmcli|networkmanager|network row|no" "powerprofilesctl|power-profiles-daemon|power row|no"
         "bluetoothctl|bluez-utils|bluetooth row|no" "checkupdates|pacman-contrib|system updates row|no"
         "qalc|libqalculate|calculator (bc works too)|no" "cliphist|cliphist|clipboard history|no" "btop|btop|system monitor|no"

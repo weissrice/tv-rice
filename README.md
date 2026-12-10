@@ -23,7 +23,7 @@ The installer adds these for you:
 | | Packages |
 | --- | --- |
 | Required | hyprland, mako, hyprlock, wofi, kitty, jq, socat, git, playerctl, grim, slurp, wl-clipboard, brightnessctl, swaybg, wireplumber, ttf-jetbrains-mono-nerd |
-| Optional | cava (equalizer), nwg-drawer (app drawer), wf-recorder (screen recording), hyprpicker (color picker), tesseract + tesseract-data-eng (text recognition), imagemagick (wallpaper fit, thumbnails, colors), matugen (wallpaper colors like Material You), hyprsunset (night light), cliphist (clipboard history), swappy, pavucontrol, btop, pacman-contrib, bluez-utils, libqalculate, networkmanager, power-profiles-daemon, libpulse, libnotify, sound-theme-freedesktop |
+| Optional | cava (equalizer), nwg-drawer (app drawer), wf-recorder (screen recording), hyprpicker (color picker), tesseract + tesseract-data-eng (text recognition), imagemagick (wallpaper fit, thumbnails, colors), matugen (wallpaper colors like Material You), hyprsunset (night light), wtype (emoji keyboard types into apps), cliphist (clipboard history), swappy, pavucontrol, btop, pacman-contrib, bluez-utils, libqalculate, networkmanager, power-profiles-daemon, libpulse, libnotify, sound-theme-freedesktop |
 
 Missing optional packages only switch off the feature that needs them. SUPER+S → Help →
 Doctor lists what's missing at any time.
@@ -149,9 +149,10 @@ the ones you don't need with `pacman -Rns`.
 | SUPER+S | settings (sizes, colors, wallpaper fit, TV effects, panel, updates, keybinds, doctor) |
 | SUPER+W | wallpaper picker with thumbnails; `e` to zoom/drag a picture, Enter to set it |
 | SUPER+P | hide / show the side panel |
+| SUPER+. | emoji keyboard: categories, recent, search, skin tones; click types it into your window |
 | SUPER+G | TV guide: every channel and what's open on it |
 | SUPER+Z | on-screen remote |
-| SUPER+X | tools: timer, pomodoro, stopwatch, sleep timer, calculator, notes, emoji |
+| SUPER+X | tools: timer, pomodoro, stopwatch, sleep timer, calculator, notes |
 | SUPER+` | drop-down terminal |
 | Print | capture menu: screenshots, text recognition, color picker, screen recording |
 | SUPER+L | lock (with the TV-off animation) |

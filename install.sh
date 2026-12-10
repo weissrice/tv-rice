@@ -10,7 +10,7 @@ DEST="${XDG_CONFIG_HOME:-$HOME/.config}/hypr-tv"
 REQUIRED=(hyprland mako hyprlock wofi kitty jq socat git playerctl grim slurp wl-clipboard brightnessctl swaybg wireplumber ttf-jetbrains-mono-nerd)
 OPTIONAL=(cava nwg-drawer wf-recorder hyprpicker tesseract tesseract-data-eng libpulse libnotify
           imagemagick hyprsunset swappy cliphist pavucontrol btop pacman-contrib bluez-utils
-          libqalculate sound-theme-freedesktop matugen networkmanager power-profiles-daemon)
+          libqalculate sound-theme-freedesktop matugen networkmanager power-profiles-daemon wtype)
 
 if command -v pacman >/dev/null 2>&1; then
     echo "Installing packages (adds only; removes nothing)..."

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.16.0
+- Emoji keyboard on SUPER+. (press again to close), like on an Android phone: category tabs
+  (recent, smileys, people, animals, food, travel, activities, objects, symbols, flags), a
+  scrollable grid of all 1870 emoji, search by typing (matches the start of words), and skin
+  tones (Ctrl+T, remembered). Click or Enter types the emoji into the window you were in and
+  closes; right-click or Space types it and stays open for more. Needs wtype to type (new
+  optional package); without it the emoji is copied to the clipboard.
+- The Tools menu's emoji entry opens the new keyboard. Shift+Tab and right-clicks are now
+  understood by the popups.
+
 ## 1.15.1
 - Fixed SUPER+P only working once: the hidden panel and the wallpaper inherited the toggle's
   lock and kept holding it, so the next press thought a toggle was still running.

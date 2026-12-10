@@ -138,6 +138,17 @@ B(m .. " + G", function()
         end
     end
 end)
+-- Emoji keyboard (SUPER+., press again to close): types into the window you're in
+local emoji_pat = "hypr-tv/[t]vemoji\\.sh"
+B(m .. " + period", function()
+    return function()
+        if running(emoji_pat) then
+            hl.exec_cmd("pkill -f '" .. emoji_pat .. "'")
+        else
+            hl.exec_cmd(dir .. "/tvemoji.sh open")
+        end
+    end
+end)
 -- Wallpaper picker (SUPER+W, press again to close)
 local wall_pat = "hypr-tv/[t]vwall\\.sh"
 B(m .. " + W", function()

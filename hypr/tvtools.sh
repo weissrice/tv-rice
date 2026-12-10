@@ -124,21 +124,14 @@ t_notes() {
     ui_resume_mouse
 }
 
-t_emoji() {
-    local pick
-    pick=$(wofi --dmenu --prompt emoji --insensitive --cache-file /dev/null --width 420 --height 460 \
-        --style "$RT/hypr-tv-wofi.css" < "$DIR/emoji.txt" 2>/dev/null) || return
-    pick=${pick%% *}
-    [ -n "$pick" ] || return
-    printf '%s' "$pick" | wl-copy
-    note "Emoji copied" "$pick"
+t_emoji() { # the emoji keyboard (SUPER+.), opened once this menu has closed so it types into
+            # the window you were in, not into this menu
+    setsid -f bash -c 'sleep 0.3; exec "$1/tvemoji.sh" open' _ "$DIR" </dev/null >/dev/null 2>&1
+    exit 0
 }
 
 # ------------------------------------------------------------------ main
-if [ "${1:-}" = emoji ]; then
-    [ -r "$RT/hypr-tv-wofi.css" ] || "$DIR/tvtheme.sh" all
-    t_emoji; exit 0
-fi
+if [ "${1:-}" = emoji ]; then t_emoji; fi
 
 ui_init
 MSG=""

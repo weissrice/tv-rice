@@ -46,7 +46,7 @@ ui_read_event() {
             if [ "$a" = "[" ] || [ "$a" = O ]; then
                 IFS= read -rsn1 -t 0.02 b
                 case "$b" in
-                    A) EV=up ;; B) EV=down ;; C) EV=right ;; D) EV=left ;; H) EV=home ;; F) EV=end ;;
+                    A) EV=up ;; B) EV=down ;; C) EV=right ;; D) EV=left ;; H) EV=home ;; F) EV=end ;; Z) EV=backtab ;;
                     5|6) IFS= read -rsn1 -t 0.02 c; [ "$b" = 5 ] && EV=pgup || EV=pgdn ;;
                     "<")
                         s=""
@@ -54,7 +54,7 @@ ui_read_event() {
                         IFS=';' read -r mb EV_X EV_Y <<<"$s"
                         if [ "$c" = m ]; then EV=release
                         else
-                            case "$mb" in 0) EV=click ;; 32) EV=drag ;; 64) EV=wheelup ;; 65) EV=wheeldown ;; *) EV=other ;; esac
+                            case "$mb" in 0) EV=click ;; 2) EV=rclick ;; 32) EV=drag ;; 64) EV=wheelup ;; 65) EV=wheeldown ;; *) EV=other ;; esac
                         fi ;;
                     *) EV=other ;;
                 esac

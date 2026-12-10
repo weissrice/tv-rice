@@ -2,7 +2,7 @@ FILES
 KEYS.txt
 VERSION
 drawer.css
-emoji.txt
+emoji.tsv
 hyprland.lua
 hyprlock.conf
 keybinds.lua
@@ -26,6 +26,7 @@ tvapptheme.sh
 tvcal.sh
 tvcapture.sh
 tvdrop.sh
+tvemoji.sh
 tvfloat.sh
 tvfx.sh
 tvkitty.sh
