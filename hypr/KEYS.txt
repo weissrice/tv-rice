@@ -32,6 +32,7 @@ TV rice
   SUPER + X                          tools: timer, pomodoro, stopwatch, sleep timer,
                                      calculator, notes, emoji picker
   SUPER + G                          TV guide: every channel and what's on it (again to close)
+  SUPER + W                          wallpaper picker: thumbnails, Enter/click to set (again to close)
   SUPER + Z                          on-screen remote
   SUPER + `                          drop-down terminal (press again to hide)
   SUPER + R                          reload config and panel
@@ -48,7 +49,7 @@ Capture
   SUPER + Print                      full screen
   SUPER + SHIFT + Print              full screen, then edit
 
-Not available in the TV rice (Serpantinum widgets): SUPER + Q (music), SUPER + W (wallpaper)
+Not available in the TV rice (Serpantinum widgets): SUPER + Q (music)
 
 Panel (mouse)
   Channels                           click: go to workspace, scroll: next/previous

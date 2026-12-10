@@ -29,6 +29,7 @@ ITEMS=(
     "act|colors|Color preset|"
     "text|accent|Accent color|^[0-9a-fA-F]{6}$::6 hex digits, e.g. f26b3a"
     "text|frame|Frame color|^[0-9a-fA-F]{6}$::6 hex digits, e.g. 8a5a44"
+    "act|wallpick|Choose wallpaper… (SUPER+W)|"
     "text|wallpaper|Wallpaper|.*::path to an image (Tab completes), blank for none"
     "act|wpaccent|Accent from wallpaper|"
     "tog|theme_terms|Matching colors in terminals|"
@@ -224,13 +225,14 @@ step() { # step <+1|-1>: change the selected value
 
 accent_from_wallpaper() {
     local wp c
-    wp=$(cget wallpaper); wp=${wp/#\~/$HOME}
+    wp=$(get wallpaper); CFG[wallpaper]=$wp; wp=${wp/#\~/$HOME}
     [ -f "$wp" ] || { msg="set a wallpaper first"; return; }
     command -v magick >/dev/null 2>&1 || { msg="needs imagemagick (sudo pacman -S imagemagick)"; return; }
     c=$(magick "$wp" -resize 96x96 -colors 12 -depth 8 -format '%c' histogram:info:- 2>/dev/null | awk '
+        function hx(h) { h = tolower(h); return (index("0123456789abcdef", substr(h,1,1)) - 1) * 16 + index("0123456789abcdef", substr(h,2,1)) - 1 }
         match($0, /#[0-9A-Fa-f]{6}/) {
             hex = substr($0, RSTART + 1, 6); n = $1 + 0
-            r = strtonum("0x" substr(hex,1,2)) / 255; g = strtonum("0x" substr(hex,3,2)) / 255; b = strtonum("0x" substr(hex,5,2)) / 255
+            r = hx(substr(hex,1,2)) / 255; g = hx(substr(hex,3,2)) / 255; b = hx(substr(hex,5,2)) / 255
             mx = r; if (g > mx) mx = g; if (b > mx) mx = b
             mn = r; if (g < mn) mn = g; if (b < mn) mn = b
             s = (mx > 0) ? (mx - mn) / mx : 0
@@ -313,6 +315,9 @@ activate() { # Enter / click on the selected row
                     read -r nm a f <<<"${P[$UI_PICK]}"
                     cset accent "$a"; cset frame "$f"; UO=$(rgb "$a"); changed "$nm colors" ;;
                 wpaccent) accent_from_wallpaper ;;
+                wallpick)
+                    setsid -f "$DIR/tvfloat.sh" tvwall 1220 780 "$DIR/tvkitty.sh" --class tvwall -o font_size=10 "$DIR/tvwall.sh" </dev/null >/dev/null 2>&1
+                    msg="opening the wallpaper picker" ;;
                 names)
                     ui_choose "Name which channel?" "Channel 1" "Channel 2" "Channel 3" "Channel 4" "Channel 5" \
                         "Channel 6" "Channel 7" "Channel 8" "Channel 9" "Channel 10" || return

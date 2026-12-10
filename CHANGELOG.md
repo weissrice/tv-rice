@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.10.0
+- Wallpaper picker on SUPER+W (press again to close), also in settings: a grid of
+  thumbnails of your wallpaper folder. Arrows/mouse to move, Enter or a second click to set
+  it, folders open the same way, Backspace goes up. r = random wallpaper, a = match the
+  rice's colors to the selected picture. Starts in the current wallpaper's folder (or
+  ~/Pictures/Wallpapers). Thumbnails are made in the background (needs imagemagick) and cached.
+- Changing wallpaper with swaybg no longer flashes black.
+- Settings values with & or | in them (like file names) are saved correctly.
+- "Accent from wallpaper" works with any awk.
+
 ## 1.9.1
 - Wallpaper fix: it used to need swaybg and silently showed nothing without it. Now it uses
   swaybg, or awww / swww if that's what you have, and tells you if none is installed.

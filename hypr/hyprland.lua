@@ -140,7 +140,7 @@ try("misc.on_focus_under_fullscreen", hl.config, { misc = { on_focus_under_fulls
 -- Popups never join a tab group (with SUPER+T groups, new windows normally join the
 -- focused group, and floating one would float the whole group).
 try("popups stay out of groups", hl.window_rule, { name = "tv-no-group",
-    match = { class = "^(tvsettings|tvguide|tvcal|tvnotif|tvsystem|tvnet|tvtools|tvremote|tvupdate|tvbt|tvdrop|tvlistings)$" }, group = "barred deny" })
+    match = { class = "^(tvsettings|tvguide|tvcal|tvnotif|tvsystem|tvnet|tvtools|tvremote|tvupdate|tvbt|tvdrop|tvlistings|tvwall)$" }, group = "barred deny" })
 try("window rule tv-small", hl.window_rule, { name = "tv-small", match = { class = "^(tvsettings|tvguide)$" },
     float = true, center = true, size = { 780, 560 } })
 try("window rule tv-cal", hl.window_rule, { name = "tv-cal", match = { class = "^tvcal$" },

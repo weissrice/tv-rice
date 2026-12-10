@@ -1,0 +1,326 @@
+#!/usr/bin/env bash
+# Wallpaper picker (SUPER+W): a grid of thumbnails in a kitty window.
+#   arrows / hjkl / mouse   move          Enter / click again   set as wallpaper (or open folder)
+#   Backspace               parent folder r                     random wallpaper from this folder
+#   a                       match the rice colors to the selected picture
+#   q / Esc                 close
+# Thumbnails are made with ImageMagick in the background and cached in ~/.cache/hypr-tv/thumbs.
+. "$(dirname "$(readlink -f "$0")")/lib.sh"
+. "$DIR/lib-ui.sh"
+export LC_ALL= LC_COLLATE=C
+
+THUMBS="${XDG_CACHE_HOME:-$HOME/.cache}/hypr-tv/thumbs"
+mkdir -p "$THUMBS"
+find "$THUMBS" -name "*.part" -mmin +2 -delete 2>/dev/null     # left over from a closed picker
+MAGICK=""
+command -v magick >/dev/null 2>&1 && MAGICK=magick
+[ -z "$MAGICK" ] && command -v convert >/dev/null 2>&1 && MAGICK=convert
+
+# ---------------------------------------------------------------- state
+CUR=$(get wallpaper); CUR=${CUR/#\~/$HOME}
+WD=""
+for d in "$(dirname "$CUR" 2>/dev/null)" "$(get wall_dir)" "$HOME/Pictures/Wallpapers" "$HOME/Pictures/wallpapers" \
+         "$HOME/Wallpapers" "$HOME/Pictures" "$HOME"; do
+    d=${d/#\~/$HOME}
+    [ -n "$d" ] && [ -d "$d" ] && { WD=$d; break; }
+done
+
+NAMES=(); KINDS=(); THUMB=()      # KINDS: up dir img
+sel=0; top=0; msg=""; gen_pid=""; IMG_GEN=0
+TW=26; TH=7; NC=1; NR=1
+
+thumb_for() { # thumb_for <path> <mtime> -> sets TF (plain characters only: ImageMagick reads % codes in names)
+    local key=${1//[^A-Za-z0-9._-]/_}
+    ((${#key} > 150)) && key=${key: -150}
+    TF="$THUMBS/${key}_${#1}_$2.png"
+}
+
+load_dir() {
+    local f base ext
+    NAMES=(); KINDS=(); THUMB=()
+    [ "$WD" != / ] && { NAMES+=(".."); KINDS+=(up); THUMB+=(""); }
+    shopt -s nullglob
+    for f in "$WD"/*/; do
+        base=${f%/}; base=${base##*/}
+        NAMES+=("$base"); KINDS+=(dir); THUMB+=("")
+    done
+    local imgs=()
+    for f in "$WD"/*; do
+        [ -f "$f" ] || continue
+        ext=${f##*.}; ext=${ext,,}
+        case "$ext" in png|jpg|jpeg|webp|bmp|gif|avif|jxl|tif|tiff) imgs+=("$f") ;; esac
+    done
+    shopt -u nullglob
+    local list=() mt p
+    if ((${#imgs[@]})); then
+        while IFS=$'\t' read -r mt p; do
+            NAMES+=("${p##*/}"); KINDS+=(img)
+            if [ -n "$MAGICK" ]; then thumb_for "$p" "$mt"; THUMB+=("$TF"); list+=("$p"$'\t'"$TF")
+            elif [[ ${p,,} == *.png ]]; then THUMB+=("$p")       # kitty can show PNGs as they are
+            else THUMB+=("")
+            fi
+        done < <(stat -c '%Y'$'\t''%n' -- "${imgs[@]}" 2>/dev/null)
+    fi
+    sel=0; top=0
+    # Start on the current wallpaper if it's in this folder.
+    local i
+    for i in "${!NAMES[@]}"; do
+        [ "${KINDS[$i]}" = img ] && [ "$WD/${NAMES[$i]}" = "$CUR" ] && { sel=$i; break; }
+    done
+    make_thumbs "${list[@]}"
+    IMG_GEN=$((IMG_GEN + 1))
+    printf '\e_Ga=d,d=A,q=2\e\\'      # drop the previous folder's pictures from kitty
+    SENT=()
+}
+
+make_thumbs() { # make missing thumbnails, 4 at a time, in the background
+    [ -n "$gen_pid" ] && kill "$gen_pid" 2>/dev/null
+    gen_pid=""
+    local todo=() e
+    for e in "$@"; do [ -s "${e#*$'\t'}" ] || todo+=("$e"); done
+    ((${#todo[@]})) || return
+    (
+        for e in "${todo[@]}"; do
+            src=${e%%$'\t'*}; dst=${e#*$'\t'}
+            ( nice "$MAGICK" "${src}[0]" -auto-orient -thumbnail '480x270^' -gravity center -extent 480x270 \
+                  "png:$dst.part" 2>/dev/null && mv -f "$dst.part" "$dst" || rm -f "$dst.part" ) &
+            while (($(jobs -rp | wc -l) >= 4)); do wait -n; done
+        done
+        wait
+    ) </dev/null >/dev/null 2>&1 &
+    gen_pid=$!
+}
+
+# ---------------------------------------------------------------- layout
+cell_px() { # cell width/height in pixels, for the thumbnail shape (asks kitty, never reads the keyboard)
+    CW=8; CH=17
+    local px w h
+    ui_size
+    px=$(kitten icat --print-window-size 2>/dev/null </dev/tty) || return
+    w=${px%x*}; h=${px#*x}
+    [[ $w =~ ^[0-9]+$ && $h =~ ^[0-9]+$ ]] && ((w > 0 && h > 0)) || return
+    CW=$((w / UI_COLS)); CH=$((h / UI_ROWS))
+    ((CW > 0 && CH > 0)) || { CW=8; CH=17; }
+}
+
+layout() {
+    ui_size
+    TW=26
+    ((UI_COLS < 60)) && TW=18
+    TH=$(( (TW * CW * 9 * 2 / (16 * CH) + 1) / 2 )); ((TH < 3)) && TH=3
+    NC=$(( (UI_COLS - 2) / (TW + 3) )); ((NC < 1)) && NC=1
+    NR=$(( (UI_ROWS - 4) / (TH + 3) )); ((NR < 1)) && NR=1
+}
+
+slot_xy() { # slot_xy <index> -> SX SY (top-left of the tile frame), or return 1 if not visible
+    local i=$1 r c
+    r=$((i / NC - top)); c=$((i % NC))
+    ((r >= 0 && r < NR)) || return 1
+    SX=$((2 + c * (TW + 3))); SY=$((3 + r * (TH + 3)))
+}
+
+# ---------------------------------------------------------------- drawing
+declare -A SENT                     # image id -> thumbnail already sent to kitty
+frame() { # frame <index> <on|off>
+    slot_xy "$1" || return
+    local col=$UD h k line=""
+    [ "$2" = on ] && col=$UO
+    for ((k = 0; k < TW; k++)); do line+="─"; done
+    printf '\e[%d;%dH%s┌%s┐' "$SY" "$SX" "$col" "$line"
+    for ((k = 1; k <= TH; k++)); do
+        printf '\e[%d;%dH│\e[%d;%dH│' $((SY + k)) "$SX" $((SY + k)) $((SX + TW + 1))
+    done
+    printf '\e[%d;%dH└%s┘%s' $((SY + TH + 1)) "$SX" "$line" "$UX"
+    # name under the tile
+    local n=${NAMES[$1]} mark="" nc=$UT
+    case "${KINDS[$1]}" in up) n="‹ parent folder" ;; dir) n="󰉋 $n" ;; esac
+    [ "${KINDS[$1]}" = img ] && [ "$WD/${NAMES[$1]}" = "$CUR" ] && { mark="● "; nc=$UO; }
+    n="$mark$n"
+    ((${#n} > TW + 2)) && n="${n:0:$((TW + 1))}…"
+    [ "$2" = on ] && nc="$UO$UB"
+    local pad=$((TW + 2 - ${#n})) sp=""
+    for ((k = 0; k < pad; k++)); do sp+=" "; done
+    printf '\e[%d;%dH%s%s%s%s' $((SY + TH + 2)) "$SX" "$nc" "$n" "$UX" "$sp"
+}
+
+tile() { # tile <index>: picture (or placeholder) + frame
+    slot_xy "$1" || return
+    local i=$1 id=$(( $1 + 1 )) th=${THUMB[$1]} k msgt=""
+    case "${KINDS[$i]}" in
+        up)  msgt="‹ .." ;;
+        dir) msgt="󰉋" ;;
+        img)
+            if [ -n "$th" ] && [ -s "$th" ]; then
+                if [ "${SENT[$id]:-}" != "$th" ]; then
+                    printf '\e_Ga=t,t=f,f=100,i=%d,q=2;%s\e\\' "$id" "$(printf '%s' "$th" | base64 -w0)"
+                    SENT[$id]=$th
+                fi
+                printf '\e[%d;%dH\e_Ga=p,i=%d,p=1,c=%d,r=%d,C=1,z=1,q=2\e\\' $((SY + 1)) $((SX + 1)) "$id" "$TW" "$TH"
+            elif [ -n "$MAGICK" ]; then msgt="…"
+            else msgt="no preview"
+            fi ;;
+    esac
+    if [ -n "$msgt" ]; then
+        local y=$((SY + 1 + TH / 2)) x=$((SX + 1 + (TW - ${#msgt}) / 2))
+        printf '\e[%d;%dH%s%s%s' "$y" "$x" "$UM" "$msgt" "$UX"
+    fi
+    frame "$i" "$([ "$i" = "$sel" ] && echo on || echo off)"
+}
+
+draw() {
+    local n=${#NAMES[@]} i last
+    printf '\e_Ga=d,d=a,q=2\e\\\e[H\e[2J'
+    local path=${WD/#$HOME/\~}
+    ((${#path} > UI_COLS - 20)) && path="…${path: -$((UI_COLS - 21))}"
+    printf ' %s▌ %sWALLPAPER%s  %s%s%s\e[K\n' "$UO" "$UB" "$UX" "$UM" "$path" "$UX"
+    last=$(( (top + NR) * NC )); ((last > n)) && last=$n
+    for ((i = top * NC; i < last; i++)); do tile "$i"; done
+    status
+}
+
+status() {
+    local n=${#NAMES[@]} imgs=0 k
+    for k in "${KINDS[@]}"; do [ "$k" = img ] && imgs=$((imgs + 1)); done
+    local info="$imgs pictures"
+    ((n > NC * NR)) && info+="  ·  row $((sel / NC + 1))/$(( (n + NC - 1) / NC ))"
+    [ -z "$MAGICK" ] && info+="  ·  install imagemagick for previews"
+    printf '\e[%d;1H\e[K %s%s%s' $((UI_ROWS - 1)) "$UM" "$info" "$UX"
+    if [ -n "$msg" ]; then
+        printf '\e[%d;1H\e[K %s%s%s' "$UI_ROWS" "$UO" "$msg" "$UX"
+    else
+        printf '\e[%d;1H\e[K %s↑↓←→ move  Enter set  Backspace up  r random  a match colors  q close%s' "$UI_ROWS" "$UM" "$UX"
+    fi
+}
+
+# ---------------------------------------------------------------- actions
+set_wall() { # set_wall <path>
+    CUR=$1
+    put wallpaper "$1"
+    put wall_dir "$WD"
+    setsid -f "$DIR/tvapply.sh" wallpaper </dev/null >/dev/null 2>&1
+    msg="wallpaper: ${1##*/}"
+}
+
+match_colors() { # accent + frame from the selected picture, then apply everything
+    local p=$1 c
+    [ -n "$MAGICK" ] || { msg="needs imagemagick (sudo pacman -S imagemagick)"; return; }
+    c=$("$MAGICK" "${p}[0]" -resize 96x96 -colors 12 -depth 8 -format '%c' histogram:info:- 2>/dev/null | awk '
+        function hx(h) { h = tolower(h); return (index("0123456789abcdef", substr(h,1,1)) - 1) * 16 + index("0123456789abcdef", substr(h,2,1)) - 1 }
+        match($0, /#[0-9A-Fa-f]{6}/) {
+            hex = substr($0, RSTART + 1, 6); n = $1 + 0
+            r = hx(substr(hex,1,2)) / 255; g = hx(substr(hex,3,2)) / 255; b = hx(substr(hex,5,2)) / 255
+            mx = r; if (g > mx) mx = g; if (b > mx) mx = b
+            mn = r; if (g < mn) mn = g; if (b < mn) mn = b
+            s = (mx > 0) ? (mx - mn) / mx : 0
+            if (mx < 0.35) next
+            score = sqrt(n) * s * s * mx
+            if (score > best) { best = score; pick = hex }
+        }
+        END { print tolower(pick) }')
+    [[ $c =~ ^[0-9a-f]{6}$ ]] || { msg="couldn't find a clear color in that picture"; return; }
+    put accent "$c"
+    put frame "$(printf '%02x%02x%02x' $((0x${c:0:2} * 55 / 100)) $((0x${c:2:2} * 55 / 100)) $((0x${c:4:2} * 55 / 100)))"
+    UO=$(rgb "$c")
+    setsid -f "$DIR/tvapply.sh" apply </dev/null >/dev/null 2>&1
+    msg="colors set to #$c"
+}
+
+activate() { # Enter / second click on the selected tile
+    case "${KINDS[$sel]}" in
+        up)  WD=$(dirname "$WD"); load_dir; draw ;;
+        dir) WD="${WD%/}/${NAMES[$sel]}"; load_dir; draw ;;
+        img) set_wall "$WD/${NAMES[$sel]}"; draw ;;
+    esac
+}
+
+move_to() { # move_to <index>
+    local n=${#NAMES[@]} old=$sel new=$1 otop=$top
+    ((new < 0)) && new=0; ((new > n - 1)) && new=$((n - 1)); ((new < 0)) && return
+    sel=$new
+    ((sel / NC < top)) && top=$((sel / NC))
+    ((sel / NC >= top + NR)) && top=$((sel / NC - NR + 1))
+    if ((top != otop)); then draw
+    else frame "$old" off; frame "$sel" on; status
+    fi
+}
+
+tile_at() { # tile_at <x> <y> -> TI index or -1
+    TI=-1
+    local r c
+    (($2 >= 3 && $1 >= 2)) || return
+    r=$(( ($2 - 3) / (TH + 3) )); c=$(( ($1 - 2) / (TW + 3) ))
+    ((r < NR && c < NC)) || return
+    (( ($1 - 2) % (TW + 3) <= TW + 1 )) || return
+    TI=$(( (top + r) * NC + c ))
+    ((TI < ${#NAMES[@]})) || TI=-1
+}
+
+# ---------------------------------------------------------------- main
+[ -n "$WD" ] || { echo "No folder to browse."; sleep 2; exit 1; }
+ui_init
+trap 'printf "\e_Ga=d,d=A,q=2\e\\\\"; [ -n "$gen_pid" ] && kill "$gen_pid" 2>/dev/null; ui_done' EXIT
+cell_px
+layout
+load_dir
+draw
+last_cols=$UI_COLS; last_rows=$UI_ROWS
+while :; do
+    if ! ui_read_event 0.4; then
+        # Idle: pick up a resize, and any thumbnails that finished in the meantime.
+        ui_size
+        if ((UI_COLS != last_cols || UI_ROWS != last_rows)); then
+            last_cols=$UI_COLS; last_rows=$UI_ROWS; layout; move_to "$sel"; draw; continue
+        fi
+        if [ -n "$gen_pid" ]; then
+            last=$(( (top + NR) * NC )); ((last > ${#NAMES[@]})) && last=${#NAMES[@]}
+            for ((i = top * NC; i < last; i++)); do
+                [ "${KINDS[$i]}" = img ] && [ -s "${THUMB[$i]}" ] && [ "${SENT[$((i + 1))]:-}" != "${THUMB[$i]}" ] && tile "$i"
+            done
+            kill -0 "$gen_pid" 2>/dev/null || gen_pid=""
+        fi
+        continue
+    fi
+    [ -n "$msg" ] && { msg=""; status; }
+    case "$EV" in
+        left)  move_to $((sel - 1)) ;;
+        right) move_to $((sel + 1)) ;;
+        up)    move_to $((sel - NC)) ;;
+        down)  move_to $((sel + NC)) ;;
+        wheelup)   move_to $((sel - NC)) ;;
+        wheeldown) move_to $((sel + NC)) ;;
+        pgup)  move_to $((sel - NC * NR)) ;;
+        pgdn)  move_to $((sel + NC * NR)) ;;
+        home)  move_to 0 ;;
+        end)   move_to $((${#NAMES[@]} - 1)) ;;
+        enter) activate ;;
+        backspace) [ "$WD" != / ] && { WD=$(dirname "$WD"); load_dir; draw; } ;;
+        click)
+            tile_at "$EV_X" "$EV_Y"
+            if ((TI >= 0)); then
+                if ((TI == sel)); then activate; else move_to "$TI"; fi
+            fi ;;
+        esc|eof) exit 0 ;;
+        char)
+            case "$EV_CH" in
+                q) exit 0 ;;
+                h) move_to $((sel - 1)) ;;
+                l) move_to $((sel + 1)) ;;
+                k) move_to $((sel - NC)) ;;
+                j) move_to $((sel + NC)) ;;
+                r)
+                    imgs=()
+                    for i in "${!KINDS[@]}"; do [ "${KINDS[$i]}" = img ] && imgs+=("$i"); done
+                    if ((${#imgs[@]})); then
+                        i=${imgs[$((RANDOM % ${#imgs[@]}))]}
+                        move_to "$i"; set_wall "$WD/${NAMES[$i]}"; draw
+                    fi ;;
+                a)
+                    if [ "${KINDS[$sel]}" = img ]; then
+                        src="$WD/${NAMES[$sel]}"
+                        [ -s "${THUMB[$sel]}" ] && src=${THUMB[$sel]}     # the small copy is much faster
+                        msg="picking colors…"; status
+                        match_colors "$src"; draw
+                    else msg="select a picture first"; status; fi ;;
+            esac ;;
+    esac
+done

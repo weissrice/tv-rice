@@ -47,14 +47,20 @@ get() {
 }
 
 # put <key> <value>  -> write to settings.conf (values are validated by callers)
-put() {
+put() { # plain bash, so any characters in the value (paths with & or |) are kept as they are
     mkdir -p "$DIR"
     touch "$SETTINGS"
-    if grep -q "^$1=" "$SETTINGS"; then
-        sed -i "s|^$1=.*|$1=$2|" "$SETTINGS"
-    else
-        echo "$1=$2" >> "$SETTINGS"
-    fi
+    local line out="" done=""
+    while IFS= read -r line || [ -n "$line" ]; do
+        if [[ $line == "$1="* ]]; then
+            [ -z "$done" ] && out+="$1=$2"$'\n'
+            done=1
+        else
+            out+="$line"$'\n'
+        fi
+    done < "$SETTINGS"
+    [ -n "$done" ] || out+="$1=$2"$'\n'
+    printf '%s' "$out" > "$SETTINGS.tmp" && mv -f "$SETTINGS.tmp" "$SETTINGS"
 }
 
 # rgb <rrggbb> -> ANSI truecolor foreground escape
