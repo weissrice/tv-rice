@@ -163,6 +163,14 @@ the ones you don't need with `pacman -Rns`.
 The panel is clickable: channels switch workspaces, the VOL / BRI bars are sliders, the date
 opens a calendar, and the now-playing buttons and progress bar control your music.
 
+Under "Now playing" the **Pinned** apps show as tiles with each app's icon (the tile glows in the
+accent color while the app is open). Left click focuses the app (or starts it when it isn't open),
+right click opens a new window. Choose the apps in SUPER+S → Panel → "Pinned apps list" (the
+`.desktop` names separated by `;`, e.g. `firefox;kitty;steam`; apps that aren't installed are
+skipped). To use your own icon, put a PNG named after the app in `~/.local/share/hypr-tv/icons/`
+(e.g. `firefox.png`). Icons that only exist as SVG need `librsvg` (`rsvg-convert`), otherwise a
+plain glyph is shown.
+
 ### Wallpaper and colors
 
 The wallpaper is fitted beside the panel so nothing is hidden behind it (SUPER+S →

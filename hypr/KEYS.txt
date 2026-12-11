@@ -69,6 +69,7 @@ Panel (mouse)
   NET                                click: network settings
   PWR                                click: next power profile
   MSG / dnd                          click: notifications / do not disturb
+  Pinned app tile                    left click: focus it (starts it if not open), right click: new window
 
 Settings (SUPER+S)
   Click a category (or Enter) to open or close it

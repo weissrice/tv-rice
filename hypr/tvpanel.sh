@@ -10,6 +10,7 @@
 #   Progress bar  click = seek there, scroll = skip 5 s
 #   Buttons       previous / play-pause / next, shuffle, repeat
 #   Update notice click = open the updater
+#   Pinned apps   left click = focus the app (starts it if it isn't open), right click = new window
 #
 # tvpanel.sh --headless: no window, nothing drawn. Runs while the panel is hidden (SUPER+P),
 # so timers, pomodoro, the sleep timer and "no signal" keep working.
@@ -67,6 +68,8 @@ m_status=""; m_title=""; m_artist=""; m_album=""; m_len=0; m_pos=0; m_at=0; m_sh
 upd=""
 upd_n=0; bt=""; bt_on=""; upd_age=0
 SHOW_NET=$(get show_net); SHOW_PWR=$(get show_pwr); SHOW_MSG=$(get show_msg); SHOW_BT=$(get show_bt); SHOW_UPD=$(get show_upd)
+SHOW_PIN=$(get show_pinned)
+H=24
 net=""; net_sig=-1; pwr=""; pwrs=(); msg_new=0; dnd=""; rec_el=-1
 slow_tick=0
 hover=""
@@ -597,6 +600,146 @@ tm() { # tm <var> <microseconds>
 
 sec() { L "${O}▌ ${BD}$1${X}${2:+  ${M}$2${X}}"; }
 
+# ---------------------------------------------------------------- pinned apps
+# Tiles with each app's real icon (kitty graphics, shown over blank cells of the tile).
+# Icon data is sent once at start (by file path, so it's tiny); every redraw only re-places the
+# icons (same image + placement id = moved, no flicker). Apps without a PNG icon get a glyph.
+PIN_ID0=4200; PIN_N=0; PIN_PREV=" "; PIN_PLACE=()
+P_LBL=(); P_EXEC=(); P_TERM=(); P_CLS=(); P_IMG=(); P_RUN=()
+ESC=$'\e'; ST=$'\e\\'
+pins_init() {
+    PIN_N=0
+    [ "$SHOW_PIN" != no ] || return
+    local -a ids
+    local id ex name cus s=""
+    IFS=';' read -ra ids <<< "$(get pinned)"
+    for id in "${ids[@]}"; do
+        id=${id//[[:space:]]/}; id=${id%.desktop}
+        [ -n "$id" ] || continue
+        app_info "$id" && [ -n "$A_EXEC" ] || continue
+        ((PIN_N >= 8)) && break
+        ex=${A_EXEC%% *}; ex=${ex##*/}
+        name=${A_NAME%% *}
+        # window classes this app may have (lowercase): StartupWMClass, desktop id, program name
+        P_CLS[PIN_N]="|"
+        for s in "$A_WMC" "$id" "$ex"; do [ -n "$s" ] && P_CLS[PIN_N]+="${s,,}|"; done
+        P_LBL[PIN_N]=$name; P_EXEC[PIN_N]=$A_EXEC; P_TERM[PIN_N]=$A_TERM; P_RUN[PIN_N]=""
+        cus="${XDG_DATA_HOME:-$HOME/.local/share}/hypr-tv/icons/$id.png"     # your own icon wins
+        if [ -r "$cus" ]; then A_PNG=$cus; else app_icon "$A_ICON" || A_PNG=""; fi
+        P_IMG[PIN_N]=$A_PNG
+        if [ -n "$A_PNG" ]; then
+            printf '%s_Ga=t,f=100,t=f,i=%d,q=2;%s%s' "$ESC" $((PIN_ID0 + PIN_N)) "$(printf '%s' "$A_PNG" | base64 -w0)" "$ST"
+        fi
+        PIN_N=$((PIN_N + 1))
+    done
+}
+
+RUNCLS="|"
+read_run() { # which pinned apps have a window open
+    ((PIN_N > 0)) || return
+    command -v hyprctl >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 || return
+    local c i t
+    local -a tk
+    c=$(hyprctl clients -j 2>/dev/null | jq -r '"|" + ([.[] | (.class // "") | ascii_downcase | select(length > 0)] | join("|")) + "|"' 2>/dev/null) || return
+    [ -n "$c" ] || return
+    RUNCLS=$c
+    for ((i = 0; i < PIN_N; i++)); do
+        P_RUN[i]=""
+        IFS='|' read -ra tk <<< "${P_CLS[i]}"
+        for t in "${tk[@]}"; do
+            [ -n "$t" ] && [[ $RUNCLS == *"|$t|"* ]] && { P_RUN[i]=1; break; }
+        done
+    done
+}
+
+pins_draw() { # the Pinned section: 4-line tiles, two per row (one in a narrow panel)
+    PIN_PLACE=()
+    ((PIN_N > 0)) || return
+    local ncol=2 gap=1 tw inner lw i j k r tc cs lab pad HB SPC row1 row2
+    ((W < 28)) && ncol=1
+    tw=$(((W - 1 - (ncol - 1) * gap) / ncol)); inner=$((tw - 2)); lw=$((inner - 5))
+    ((lw < 3)) && return
+    ((R + 6 >= H)) && return                     # no room for even one row of tiles
+    sec "Pinned"
+    rep HB "─" "$inner"
+    local -a ln
+    for ((i = 0; i < PIN_N; i += ncol)); do
+        ((R + 5 >= H)) && break                  # keep one line free: a newline on the last line would scroll
+        ln=("" "" "" "")
+        for ((j = i; j < i + ncol && j < PIN_N; j++)); do
+            k=$((j - i)); cs=$((1 + k * (tw + gap)))
+            tc=$M; [ -n "${P_RUN[j]}" ] && tc=$O
+            fit lab "${P_LBL[j]}" "$lw"
+            rep pad " " $((lw - ${#lab}))
+            rep SPC " " 4
+            if [ -n "${P_IMG[j]}" ]; then
+                PIN_PLACE+=("$((R + 2)) $((cs + 1)) $j")
+            else
+                SPC="󰀻   "                       # no PNG icon: a glyph
+            fi
+            row1="${tc}│${X}${M}${SPC}${X} ${T}${lab}${X}${pad}${tc}│${X}"
+            if [ -n "${P_RUN[j]}" ]; then
+                fit lab "● open" "$lw"; rep pad " " $((lw - ${#lab}))
+                row2="${tc}│${X}${SPC//?/ } ${O}${lab}${X}${pad}${tc}│${X}"
+            else
+                rep pad " " "$lw"
+                row2="${tc}│${X}${SPC//?/ } ${pad}${tc}│${X}"
+            fi
+            local sp=""; ((k > 0)) && sp=" "
+            ln[0]+="${sp}${tc}╭${HB}╮${X}"
+            ln[1]+="${sp}${row1}"
+            ln[2]+="${sp}${row2}"
+            ln[3]+="${sp}${tc}╰${HB}╯${X}"
+        done
+        for r in 0 1 2 3; do
+            L "${ln[$r]}"
+            for ((j = i; j < i + ncol && j < PIN_N; j++)); do
+                cs=$((1 + (j - i) * (tw + gap)))
+                region "$cs" $((cs + tw - 1)) "pin $j"
+            done
+        done
+    done
+}
+
+pins_place() { # after the text is drawn: put each icon over its tile (or hide the ones that left)
+    local p row col j s="" now=" "
+    for p in "${PIN_PLACE[@]}"; do
+        read -r row col j <<< "$p"
+        s+="${ESC}[${row};${col}H${ESC}_Ga=p,i=$((PIN_ID0 + j)),p=1,c=4,r=2,C=1,q=2${ST}"
+        now+="$j "
+    done
+    for j in $PIN_PREV; do
+        [[ $now == *" $j "* ]] || s+="${ESC}_Ga=d,d=i,i=$((PIN_ID0 + j)),p=1,q=2${ST}"
+    done
+    PIN_PREV=${now# }
+    [ -n "$s" ] && printf '%s' "$s"
+}
+
+pin_launch() { # a new instance (also what a click does when the app isn't open)
+    local i=$1 e=${P_EXEC[$1]}
+    [ -n "$e" ] || return
+    if [ "${P_TERM[$i]}" = true ]; then
+        setsid -f "$DIR/tvkitty.sh" -e bash -c "exec $e" </dev/null >/dev/null 2>&1 9>&-
+    else
+        setsid -f bash -c "exec $e" </dev/null >/dev/null 2>&1 9>&-
+    fi
+}
+
+pin_focus() { # focus the app's window; start it when there is none
+    local i=$1 a=""
+    if command -v hyprctl >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
+        a=$(hyprctl clients -j 2>/dev/null | jq -r --arg l "${P_CLS[$i]}" \
+            '($l | split("|") | map(select(length > 0))) as $c
+             | [.[] | select(.mapped != false) | select(. as $w | $c | any(. == (($w.class // "") | ascii_downcase)))] | .[0].address // empty' 2>/dev/null)
+    fi
+    if [ -n "$a" ]; then
+        dispatch "hl.dsp.focus({ window = \"address:$a\" })" "focuswindow address:$a"
+        need_ws=1
+    else
+        pin_launch "$i"
+    fi
+}
+
 # ---------------------------------------------------------------- render
 HEADLESS=""; [ "${1:-}" = --headless ] && HEADLESS=1
 render() {
@@ -810,7 +953,10 @@ render() {
     fi
     L ""
 
+    pins_draw
+
     printf '%s\e[J' "$buf"
+    pins_place
 }
 
 # ---------------------------------------------------------------- actions
@@ -923,6 +1069,11 @@ act_on() { # act_on <button> <action...>
             done
             [ -n "$nx" ] && powerprofilesctl set "$nx" >/dev/null 2>&1
             read_pwr ;;
+        pin)
+            case "$b" in
+                0) pin_focus "$1" ;;
+                2) pin_launch "$1" ;;
+            esac ;;
         open-updates) [ "$b" = 0 ] && open_term tvsettings 780 560 -o font_size=10 -e "$DIR/tvupdate.sh" menu ;;
     esac
 }
@@ -988,7 +1139,7 @@ click() { # click <button> <col> <row>
         return
     fi
     # Only presses of the left button and the wheel
-    case "$b" in 0|64|65) ;; *) return ;; esac
+    case "$b" in 0|64|65) ;; 2) [[ $HIT == *" pin "* ]] || return ;; *) return ;; esac
     dirty=1
     [ -n "$HIT" ] || return
     read -r c1 c2 rest <<<"$HIT"
@@ -1016,6 +1167,7 @@ now_us=${EPOCHREALTIME//[.,]/}
 winch=1
 trap 'winch=1' WINCH        # panel width: asked again only when it changes
 [ -n "$HEADLESS" ] || slow_worker &
+[ -n "$HEADLESS" ] || pins_init
 read_window
 full=1
 last_full=0
@@ -1023,7 +1175,10 @@ while :; do
     now_us=${EPOCHREALTIME//[.,]/}
     if ((EPOCHSECONDS != last_tick)); then
         last_tick=$EPOCHSECONDS
-        if ((winch)); then winch=0; x=$(tput cols 2>/dev/null); [[ $x =~ ^[0-9]+$ ]] && W=$x; fi
+        if ((winch)); then
+            winch=0; x=$(tput cols 2>/dev/null); [[ $x =~ ^[0-9]+$ ]] && W=$x
+            x=$(tput lines 2>/dev/null); [[ $x =~ ^[0-9]+$ ]] && H=$x
+        fi
         if [ -n "$HEADLESS" ]; then read_timers    # hidden: only what does something on its own
         else read_cpu; read_mem; [ -z "$drag" ] && { read_vol; read_bri; }; read_bat; read_media; read_rec; read_timers; fi
         if ((EPOCHSECONDS - slow_tick >= 5)); then
@@ -1043,7 +1198,7 @@ while :; do
     fi
     [ -n "$marq" ] && ((now_us - last_full >= 180000)) && full=1
     if ((need_ws)); then
-        need_ws=0; read_ws; full=1
+        need_ws=0; read_ws; read_run; full=1
         # "No signal" on an empty channel (tvfx.sh draws it).
         if [ "$FX_NOSIG" != off ] && [ -n "$act" ]; then
             want=off

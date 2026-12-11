@@ -62,6 +62,8 @@ ITEMS=(
     "tog|show_msg|Notifications row|"
     "tog|show_bt|Bluetooth row|"
     "tog|show_upd|System updates row|"
+    "tog|show_pinned|Pinned apps|"
+    "text|pinned|Pinned apps list|^[A-Za-z0-9._;-]*$::app ids (the .desktop names) separated by ; e.g. firefox;kitty;steam. Blank = default"
     "pick|sleep_action|Sleep timer does|lock,suspend"
     "cat|updates|Updates|"
     "info|u_cur|Installed|"

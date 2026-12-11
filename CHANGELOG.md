@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.17.0
+- Pinned apps in the side panel: tiles with each app's icon under "Now playing". Left click
+  focuses the app (starts it if it isn't open), right click opens a new window; a tile lights
+  up in the accent color (and says "open") while the app is running.
+- Pick the apps in settings → Panel → "Pinned apps list" (`.desktop` names separated by `;`,
+  default firefox, kitty, dolphin, discord, steam; missing apps are skipped), and switch the
+  section off with "Pinned apps". Your own icon: `~/.local/share/hypr-tv/icons/<app>.png`.
+- Icons are real PNGs sent to kitty by file path (nothing to install). SVG-only icons use
+  `rsvg-convert` when it exists, otherwise the tile shows a glyph. No ImageMagick needed.
+- New helpers `app_info` / `app_icon` in lib.sh.
+
 ## 1.16.2
 - Network popup fixed: `nmtui` no longer opens clipped / half-black when launched from SUPER+N
   or clicking NET in the panel. A new `hypr/tvnet.sh` wrapper waits for `tvfloat.sh` to finish
