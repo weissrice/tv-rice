@@ -652,49 +652,46 @@ read_run() { # which pinned apps have a window open
     done
 }
 
-pins_draw() { # the Pinned section: 4-line tiles, two per row (one in a narrow panel)
+pins_draw() { # the Pinned section: 2-line tiles (icon + name), two per row (one in a narrow panel)
     PIN_PLACE=()
     ((PIN_N > 0)) || return
-    local ncol=2 gap=1 tw inner lw i j k r tc cs lab pad HB SPC row1 row2
+    local ncol=2 gap=1 tw lw i j k r tc cs lab pad SPC row1 row2 sp
     ((W < 28)) && ncol=1
-    tw=$(((W - 1 - (ncol - 1) * gap) / ncol)); inner=$((tw - 2)); lw=$((inner - 5))
+    tw=$(((W - 2 - (ncol - 1) * gap) / ncol)); lw=$((tw - 5))
     ((lw < 3)) && return
-    ((R + 6 >= H)) && return                     # no room for even one row of tiles
+    ((R + 4 >= H)) && return                     # no room for even one row of tiles
     sec "Pinned"
-    rep HB "─" "$inner"
     local -a ln
     for ((i = 0; i < PIN_N; i += ncol)); do
-        ((R + 5 >= H)) && break                  # keep one line free: a newline on the last line would scroll
-        ln=("" "" "" "")
+        ((R + 3 >= H)) && break                  # keep one line free: a newline on the last line would scroll
+        ln=("" "")
         for ((j = i; j < i + ncol && j < PIN_N; j++)); do
-            k=$((j - i)); cs=$((1 + k * (tw + gap)))
-            tc=$M; [ -n "${P_RUN[j]}" ] && tc=$O
+            k=$((j - i)); cs=$((3 + k * (tw + gap)))
+            tc=$T; [ -n "${P_RUN[j]}" ] && tc=$O
             fit lab "${P_LBL[j]}" "$lw"
             rep pad " " $((lw - ${#lab}))
             rep SPC " " 4
             if [ -n "${P_IMG[j]}" ]; then
-                PIN_PLACE+=("$((R + 2)) $((cs + 1)) $j")
+                PIN_PLACE+=("$((R + 1)) $cs $j")
             else
                 SPC="󰀻   "                       # no PNG icon: a glyph
             fi
-            row1="${tc}│${X}${M}${SPC}${X} ${T}${lab}${X}${pad}${tc}│${X}"
+            row1="${M}${SPC}${X} ${tc}${BD}${lab}${X}${pad}"
             if [ -n "${P_RUN[j]}" ]; then
                 fit lab "● open" "$lw"; rep pad " " $((lw - ${#lab}))
-                row2="${tc}│${X}${SPC//?/ } ${O}${lab}${X}${pad}${tc}│${X}"
+                row2="${SPC//?/ } ${O}${lab}${X}${pad}"
             else
                 rep pad " " "$lw"
-                row2="${tc}│${X}${SPC//?/ } ${pad}${tc}│${X}"
+                row2="${SPC//?/ } ${pad}"
             fi
-            local sp=""; ((k > 0)) && sp=" "
-            ln[0]+="${sp}${tc}╭${HB}╮${X}"
-            ln[1]+="${sp}${row1}"
-            ln[2]+="${sp}${row2}"
-            ln[3]+="${sp}${tc}╰${HB}╯${X}"
+            sp=""; ((k > 0)) && sp=" "
+            ln[0]+="${sp}${row1}"
+            ln[1]+="${sp}${row2}"
         done
-        for r in 0 1 2 3; do
-            L "${ln[$r]}"
+        for r in 0 1; do
+            L "  ${ln[$r]}"
             for ((j = i; j < i + ncol && j < PIN_N; j++)); do
-                cs=$((1 + (j - i) * (tw + gap)))
+                cs=$((3 + (j - i) * (tw + gap)))
                 region "$cs" $((cs + tw - 1)) "pin $j"
             done
         done

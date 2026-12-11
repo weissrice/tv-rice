@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.17.1
+- Pinned apps are smaller: no frames, two lines per tile (icon and name, "open" under it when
+  the app is running; the name turns accent-colored), so the section takes half the height.
+
 ## 1.17.0
 - Pinned apps in the side panel: tiles with each app's icon under "Now playing". Left click
   focuses the app (starts it if it isn't open), right click opens a new window; a tile lights
