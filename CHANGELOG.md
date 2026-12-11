@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.16.1
+- Login screen entry fixed: picking "Hyprland (TV)" could go black and return to the login
+  screen, because login screens don't handle the quotes and $HOME the old entry used. The
+  entry now runs hypr/start-tv.sh (a plain path), which also logs to
+  ~/.cache/hypr-tv/session.log. Recreate the entry with the command in the README.
+
 ## 1.16.0
 - Emoji keyboard on SUPER+. (press again to close), like on an Android phone: category tabs
   (recent, smileys, people, animals, food, travel, activities, objects, symbols, flags), a

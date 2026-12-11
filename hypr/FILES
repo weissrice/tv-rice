@@ -21,6 +21,7 @@ shaders/passthrough.frag
 shaders/tvoff1.frag
 shaders/tvoff2.frag
 shaders/tvoff3.frag
+start-tv.sh
 tvapply.sh
 tvapptheme.sh
 tvcal.sh
