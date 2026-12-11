@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.16.2
+- Network popup fixed: `nmtui` no longer opens clipped / half-black when launched from SUPER+N
+  or clicking NET in the panel. A new `hypr/tvnet.sh` wrapper waits for `tvfloat.sh` to finish
+  floating and resizing the window before starting `nmtui`, and guards missing `nmtui`.
+
 ## 1.16.1
 - Login screen entry fixed: picking "Hyprland (TV)" could go black and return to the login
   screen, because login screens don't handle the quotes and $HOME the old entry used. The

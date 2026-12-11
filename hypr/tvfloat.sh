@@ -33,7 +33,7 @@ command -v jq >/dev/null 2>&1 || { setsid -f "$@" </dev/null >/dev/null 2>&1; sa
 before=$(hyprctl clients -j 2>/dev/null | jq -c --arg c "$cls" '[.[] | select(.class == $c or .initialClass == $c) | .address]')
 [ -n "$before" ] || before='[]'
 
-setsid -f "$@" </dev/null >/dev/null 2>&1
+TVFLOAT_PID=$$ setsid -f "$@" </dev/null >/dev/null 2>&1
 
 # Wait up to 4 s for the new window to be mapped (actually on screen). A float
 # command sent before that can be ignored.

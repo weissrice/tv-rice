@@ -108,7 +108,7 @@ B(m .. " + R", exec('hyprctl reload; setsid -f "' .. dir .. '/tvpanel-start.sh"'
 B(m .. " + D", exec(dir .. "/tvlauncher.sh"))                                               -- launcher (icons + categories)
 B(m .. " + C", exec("pkill wofi || { command -v cliphist >/dev/null && cliphist list | wofi --dmenu --style \"${XDG_RUNTIME_DIR:-/tmp}/hypr-tv-wofi.css\" | cliphist decode | wl-copy; }")) -- clipboard
 B(m .. " + B", exec(dir .. "/tvfloat.sh tvsystem 1000 650 " .. dir .. "/tvkitty.sh --class tvsystem -e btop"))                                       -- system
-B(m .. " + N", exec(dir .. "/tvfloat.sh tvnet 900 600 " .. dir .. "/tvkitty.sh --class tvnet -e nmtui"))                                         -- network
+B(m .. " + N", exec(dir .. "/tvfloat.sh tvnet 900 600 " .. dir .. "/tvkitty.sh --class tvnet " .. dir .. "/tvnet.sh"))                                  -- network
 B(m .. " + V", exec("pavucontrol"))                                                          -- volume
 -- Settings (SUPER+S, press again to close) and key guide (SUPER+H).
 -- They float because of the window rules in hyprland.lua.

@@ -907,7 +907,7 @@ act_on() { # act_on <button> <action...>
             if command -v bluetui >/dev/null 2>&1; then open_term tvbt 900 600 -e bluetui
             elif command -v blueman-manager >/dev/null 2>&1; then setsid -f blueman-manager </dev/null >/dev/null 2>&1
             else open_term tvbt 900 600 -e bluetoothctl; fi ;;
-        net)          [ "$b" = 0 ] && open_term tvnet 900 600 -e nmtui ;;
+        net)          [ "$b" = 0 ] && open_term tvnet 900 600 "$DIR/tvnet.sh" ;;
         msg)          [ "$b" = 0 ] && { open_term tvnotif 640 520 -o font_size=10 "$DIR/tvnotif.sh"; msg_new=0; } ;;
         dnd)          [ "$b" = 0 ] && { makoctl mode -t do-not-disturb >/dev/null 2>&1; read_msg; } ;;
         rec-stop)     [ "$b" = 0 ] && { "$DIR/tvcapture.sh" stop & rec_el=-1; } ;;
