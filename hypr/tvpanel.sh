@@ -652,46 +652,41 @@ read_run() { # which pinned apps have a window open
     done
 }
 
-pins_draw() { # the Pinned section: 2-line tiles (icon + name), two per row (one in a narrow panel)
+pins_draw() { # the Pinned section: separate 3-line framed tiles (icon + name), two per row (one in a narrow panel)
     PIN_PLACE=()
     ((PIN_N > 0)) || return
-    local ncol=2 gap=1 tw lw i j k r tc cs lab pad SPC row1 row2 sp
+    local ncol=2 gap=1 tw inner lw i j k r tc nc cs lab pad SPC row1 sp HB
     ((W < 28)) && ncol=1
-    tw=$(((W - 2 - (ncol - 1) * gap) / ncol)); lw=$((tw - 5))
+    tw=$(((W - 1 - (ncol - 1) * gap) / ncol)); inner=$((tw - 2)); lw=$((inner - 4))
     ((lw < 3)) && return
-    ((R + 4 >= H)) && return                     # no room for even one row of tiles
+    ((R + 5 >= H)) && return                     # no room for even one row of tiles
     sec "Pinned"
+    rep HB "─" "$inner"
     local -a ln
     for ((i = 0; i < PIN_N; i += ncol)); do
-        ((R + 3 >= H)) && break                  # keep one line free: a newline on the last line would scroll
-        ln=("" "")
+        ((R + 4 >= H)) && break                  # keep one line free: a newline on the last line would scroll
+        ln=("" "" "")
         for ((j = i; j < i + ncol && j < PIN_N; j++)); do
-            k=$((j - i)); cs=$((3 + k * (tw + gap)))
-            tc=$T; [ -n "${P_RUN[j]}" ] && tc=$O
+            k=$((j - i)); cs=$((2 + k * (tw + gap)))
+            tc=$M; nc=$T; [ -n "${P_RUN[j]}" ] && { tc=$O; nc=$O; }
             fit lab "${P_LBL[j]}" "$lw"
             rep pad " " $((lw - ${#lab}))
-            rep SPC " " 4
+            SPC="  "
             if [ -n "${P_IMG[j]}" ]; then
-                PIN_PLACE+=("$((R + 1)) $cs $j")
+                PIN_PLACE+=("$((R + 2)) $((cs + 2)) $j")
             else
-                SPC="󰀻   "                       # no PNG icon: a glyph
+                SPC="󰀻 "                       # no PNG icon: a glyph
             fi
-            row1="${M}${SPC}${X} ${tc}${BD}${lab}${X}${pad}"
-            if [ -n "${P_RUN[j]}" ]; then
-                fit lab "● open" "$lw"; rep pad " " $((lw - ${#lab}))
-                row2="${SPC//?/ } ${O}${lab}${X}${pad}"
-            else
-                rep pad " " "$lw"
-                row2="${SPC//?/ } ${pad}"
-            fi
+            row1="${tc}│${X} ${M}${SPC}${X} ${nc}${BD}${lab}${X}${pad}${tc}│${X}"
             sp=""; ((k > 0)) && sp=" "
-            ln[0]+="${sp}${row1}"
-            ln[1]+="${sp}${row2}"
+            ln[0]+="${sp}${tc}╭${HB}╮${X}"
+            ln[1]+="${sp}${row1}"
+            ln[2]+="${sp}${tc}╰${HB}╯${X}"
         done
-        for r in 0 1; do
-            L "  ${ln[$r]}"
+        for r in 0 1 2; do
+            L " ${ln[$r]}"
             for ((j = i; j < i + ncol && j < PIN_N; j++)); do
-                cs=$((3 + (j - i) * (tw + gap)))
+                cs=$((2 + (j - i) * (tw + gap)))
                 region "$cs" $((cs + tw - 1)) "pin $j"
             done
         done
@@ -702,7 +697,7 @@ pins_place() { # after the text is drawn: put each icon over its tile (or hide t
     local p row col j s="" now=" "
     for p in "${PIN_PLACE[@]}"; do
         read -r row col j <<< "$p"
-        s+="${ESC}[${row};${col}H${ESC}_Ga=p,i=$((PIN_ID0 + j)),p=1,c=4,r=2,C=1,q=2${ST}"
+        s+="${ESC}[${row};${col}H${ESC}_Ga=p,i=$((PIN_ID0 + j)),p=1,c=2,r=1,C=1,q=2${ST}"
         now+="$j "
     done
     for j in $PIN_PREV; do

@@ -1,8 +1,13 @@
 # Changelog
 
+## 1.17.2
+- Pinned apps: separate 3-line framed tiles with gaps between them and compact 1-line icons
+  (no shared borders). Running apps highlight both the frame and the app name in the accent color.
+
 ## 1.17.1
-- Pinned apps are smaller: no frames, two lines per tile (icon and name, "open" under it when
-  the app is running; the name turns accent-colored), so the section takes half the height.
+- Pinned apps are more compact: each tile is 2 lines (icon + name, "open" under it when the app
+  runs) inside a frame, and stacked tiles share their frame line, so the section is about a
+  third shorter. Frames and names are accent-colored while the app is open.
 
 ## 1.17.0
 - Pinned apps in the side panel: tiles with each app's icon under "Now playing". Left click
